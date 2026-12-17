@@ -1,5 +1,5 @@
 // Table state machine. Knows nothing about sockets; the server wires `onChange`.
-import { newDeck, evaluate, settle, dealerQualifies, compare } from './hands.js';
+import { newDeck, evaluate, settle, dealerQualifies, compare, MAX_PLAY_MULT } from './hands.js';
 
 export const MAX_SEATS = 8;
 export const START_CHIPS = 100;
@@ -36,7 +36,7 @@ export class Game {
     if (seat < 0) return { ok: false, error: 'Table is full (8 players max).' };
     p = {
       token, name, seat, chips: this.bank.get(token) ?? START_CHIPS, connected: true, leaving: false,
-      bet: null, inRound: false, cards: null, decision: null, hand: null, result: null,
+      bet: null, playBet: 0, inRound: false, cards: null, decision: null, hand: null, result: null,
     };
     this.players.set(token, p);
     this.changed();
@@ -79,13 +79,23 @@ export class Game {
     if (p && this.phase === 'betting') { p.bet = null; this.changed(); }
   }
 
-  decide(token, play) {
+  /** Play (mult = 1..3 x ante) or fold. Returns an error string, or null. */
+  decide(token, play, mult = 1) {
     const p = this.players.get(token);
-    if (!p || this.phase !== 'deciding' || !p.inRound || p.decision) return;
+    if (!p || this.phase !== 'deciding' || !p.inRound || p.decision) return null;
+    let bet = 0;
+    if (play) {
+      mult = Math.floor(Number(mult)) || 1;
+      if (mult < 1 || mult > MAX_PLAY_MULT) return `Play bet must be 1x-${MAX_PLAY_MULT}x your ante.`;
+      bet = p.bet.ante * mult;
+      if (bet > p.chips) return 'Not enough chips for that Play bet.';
+    }
     p.decision = play ? 'play' : 'fold';
-    if (play) p.chips -= p.bet.ante;
+    p.playBet = bet;
+    p.chips -= bet;
     this.changed();
     if (this.inRound().every((x) => x.decision)) this.showdown();
+    return null;
   }
 
   // ---- phases ----
@@ -100,7 +110,7 @@ export class Game {
     this.dealer = null;
     for (const p of [...this.players.values()]) {
       if (p.leaving || !p.connected) { this.remove(p); continue; }
-      Object.assign(p, { bet: null, inRound: false, cards: null, decision: null, hand: null, result: null });
+      Object.assign(p, { bet: null, playBet: 0, inRound: false, cards: null, decision: null, hand: null, result: null });
       if (p.chips < MIN_ANTE * 2) { p.chips = START_CHIPS; p.rebought = true; } else p.rebought = false;
     }
     this.setTimer(this.t.bet, () => this.deal());
@@ -135,7 +145,7 @@ export class Game {
     this.dealer.qualifies = dealerQualifies(this.dealer.hand);
     for (const p of this.inRound()) {
       const played = p.decision === 'play';
-      const r = settle({ ...p.bet, played }, p.hand, this.dealer.hand);
+      const r = settle({ ...p.bet, play: p.playBet }, p.hand, this.dealer.hand);
       p.chips += r.ret;
       p.result = { ...r, outcome: !played ? 'fold' : !this.dealer.qualifies ? 'nq' : ['lose', 'tie', 'win'][Math.sign(compare(p.hand, this.dealer.hand)) + 1] };
     }
@@ -155,7 +165,7 @@ export class Game {
       if (this.phase === 'betting') status = p.bet ? 'ready' : 'betting';
       else if (p.inRound) status = p.decision === 'play' ? 'playing' : p.decision === 'fold' ? 'folded' : 'thinking';
       else status = 'sitting-out';
-      const out = { seat: i, name: p.name, chips: p.chips, status, connected: p.connected, bet: p.inRound || p.bet ? p.bet : null };
+      const out = { seat: i, name: p.name, chips: p.chips, status, connected: p.connected, bet: p.inRound || p.bet ? { ...p.bet, play: p.playBet } : null };
       if (reveal && p.inRound) {
         out.result = { net: p.result.net, outcome: p.result.outcome };
         out.hand = p.hand.detail;
@@ -163,8 +173,10 @@ export class Game {
       }
       return out;
     });
+    const standings = this.seated.map((p) => ({ name: p.name, chips: p.chips, seat: p.seat }))
+      .sort((a, b) => b.chips - a.chips || a.seat - b.seat);
     return {
-      view: 'table', phase: this.phase, round: this.round, deadline: this.deadline, seats,
+      view: 'table', phase: this.phase, round: this.round, deadline: this.deadline, seats, standings, startChips: START_CHIPS,
       dealer: this.dealer && {
         cards: reveal ? this.dealer.cards : null, hand: reveal ? this.dealer.hand.detail : null,
         qualifies: reveal ? this.dealer.qualifies : null,
@@ -179,11 +191,11 @@ export class Game {
     return {
       view: 'player', phase: this.phase, deadline: this.deadline, round: this.round,
       me: { seat: p.seat, name: p.name, chips: p.chips, rebought: !!p.rebought },
-      bet: p.bet, inRound: p.inRound, cards: p.inRound ? p.cards : null,
+      bet: p.bet, playBet: p.playBet, inRound: p.inRound, cards: p.inRound ? p.cards : null,
       hand: p.inRound ? p.hand.detail : null, decision: p.decision,
       result: reveal && p.inRound ? p.result : null,
       dealer: reveal ? { cards: this.dealer.cards, hand: this.dealer.hand.detail, qualifies: this.dealer.qualifies } : null,
-      limits: { minAnte: MIN_ANTE, maxAnte: MAX_ANTE, maxPairPlus: MAX_PAIR_PLUS },
+      limits: { minAnte: MIN_ANTE, maxAnte: MAX_ANTE, maxPairPlus: MAX_PAIR_PLUS, maxPlayMult: MAX_PLAY_MULT },
     };
   }
 }

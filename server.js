@@ -79,7 +79,7 @@ wss.on('connection', (ws) => {
     if (!token) return;
     if (m.t === 'bet') { const e = game.placeBet(token, m.ante, m.pairPlus); if (e) send(ws, { view: 'toast', error: e }); }
     else if (m.t === 'unbet') game.clearBet(token);
-    else if (m.t === 'decide') game.decide(token, !!m.play);
+    else if (m.t === 'decide') { const e = game.decide(token, !!m.play, m.mult); if (e) send(ws, { view: 'toast', error: e }); }
     else if (m.t === 'leave') { game.leave(token); sockets.delete(token); send(ws, { view: 'left' }); }
   });
   ws.on('close', () => {

@@ -57,11 +57,14 @@ export function compare(a, b) {
 // Dealer needs Queen-high or better.
 export const dealerQualifies = (h) => h.cat > CAT.HIGH || h.ranks[0] >= 12;
 
+export const MAX_PLAY_MULT = 3; // Play bet may be 1x-3x the Ante
+
 /**
- * Settle one player's round. Amounts are chips returned to the player
- * (stakes already deducted: ante + pairPlus up front, play when raised).
+ * Settle one player's round. `play` is the Play bet amount (0 = folded).
+ * Amounts are chips returned to the player; stakes were already deducted
+ * (ante + pairPlus when dealt, play when raised).
  */
-export function settle({ ante, pairPlus, played }, hand, dealerHand) {
+export function settle({ ante, pairPlus, play }, hand, dealerHand) {
   const lines = [];
   let ret = 0;
   const qualifies = dealerQualifies(dealerHand);
@@ -72,21 +75,21 @@ export function settle({ ante, pairPlus, played }, hand, dealerHand) {
     else lines.push({ label: 'Pair Plus', net: -pairPlus });
   }
 
-  if (!played) {
+  if (!play) {
     lines.push({ label: 'Ante (folded)', net: -ante });
   } else {
     const bonus = ANTE_BONUS_PAYS[hand.cat];
     if (bonus) { ret += ante * bonus; lines.push({ label: `Ante Bonus (${hand.name})`, net: ante * bonus }); }
     if (!qualifies) {
-      ret += ante * 2 + ante; // ante wins 1:1, play pushes
+      ret += ante * 2 + play; // ante wins 1:1, play pushes
       lines.push({ label: 'Dealer does not qualify: Ante pays 1:1, Play pushes', net: ante });
     } else {
       const c = compare(hand, dealerHand);
-      if (c > 0) { ret += ante * 4; lines.push({ label: 'Beat dealer: Ante + Play pay 1:1', net: ante * 2 }); }
-      else if (c === 0) { ret += ante * 2; lines.push({ label: 'Tie with dealer: push', net: 0 }); }
-      else lines.push({ label: 'Dealer wins: Ante + Play lost', net: -ante * 2 });
+      if (c > 0) { ret += (ante + play) * 2; lines.push({ label: 'Beat dealer: Ante + Play pay 1:1', net: ante + play }); }
+      else if (c === 0) { ret += ante + play; lines.push({ label: 'Tie with dealer: push', net: 0 }); }
+      else lines.push({ label: 'Dealer wins: Ante + Play lost', net: -(ante + play) });
     }
   }
-  const wagered = ante + pairPlus + (played ? ante : 0);
+  const wagered = ante + pairPlus + play;
   return { ret, net: ret - wagered, lines };
 }

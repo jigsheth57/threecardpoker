@@ -30,7 +30,7 @@ test('dealer qualification', () => {
   assert.ok(dealerQualifies(h('2H 2D 5C')));
 });
 test('settlement', () => {
-  const bet = { ante: 10, pairPlus: 5, played: true };
+  const bet = { ante: 10, pairPlus: 5, play: 10 };
   const lose = h('9H 7D 2C'), win = h('AH KD 2C');
   // not qualified dealer: ante pays 1:1, play pushes, PP loses
   assert.equal(settle(bet, win, h('JH 9D 2C')).net, 10 - 5);
@@ -39,11 +39,22 @@ test('settlement', () => {
   // lose
   assert.equal(settle(bet, lose, h('QH 9D 2C')).net, -20 - 5);
   // tie pushes
-  assert.equal(settle({ ante: 10, pairPlus: 0, played: true }, win, h('AS KC 2D')).net, 0);
+  assert.equal(settle({ ante: 10, pairPlus: 0, play: 10 }, win, h('AS KC 2D')).net, 0);
   // fold: lose ante, pair plus still paid (pair 1:1)
-  assert.equal(settle({ ante: 10, pairPlus: 5, played: false }, h('9H 9D 2C'), h('QH 9S 2D')).net, -10 + 5);
+  assert.equal(settle({ ante: 10, pairPlus: 5, play: 0 }, h('9H 9D 2C'), h('QH 9S 2D')).net, -10 + 5);
   // ante bonus on straight even if dealer doesn't qualify: +10 ante, +10 bonus
-  assert.equal(settle({ ante: 10, pairPlus: 0, played: true }, h('5H 6D 7C'), h('JH 9D 2C')).net, 20);
+  assert.equal(settle({ ante: 10, pairPlus: 0, play: 10 }, h('5H 6D 7C'), h('JH 9D 2C')).net, 20);
   // straight flush pair plus 40:1
-  assert.equal(settle({ ante: 5, pairPlus: 5, played: false }, h('5H 6H 7H'), h('AH KD 2C')).net, -5 + 200);
+  assert.equal(settle({ ante: 5, pairPlus: 5, play: 0 }, h('5H 6H 7H'), h('AH KD 2C')).net, -5 + 200);
+});
+test('play bet of 2x / 3x the ante', () => {
+  const win = h('AH KD 2C'), lose = h('9H 7D 2C'), q = h('QH 9D 2C'), nq = h('JH 9D 2C');
+  // ante 10, play 30 (3x): beat dealer -> +10 +30
+  assert.equal(settle({ ante: 10, pairPlus: 0, play: 30 }, win, q).net, 40);
+  // lose -> -(10+30)
+  assert.equal(settle({ ante: 10, pairPlus: 0, play: 30 }, lose, q).net, -40);
+  // dealer doesn't qualify: ante +10, play 30 returned
+  assert.equal(settle({ ante: 10, pairPlus: 0, play: 30 }, lose, nq).net, 10);
+  // tie pushes everything
+  assert.equal(settle({ ante: 10, pairPlus: 0, play: 20 }, win, h('AS KC 2D')).net, 0);
 });

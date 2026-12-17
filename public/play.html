@@ -88,7 +88,7 @@ function renderBetting() {
     kids.push(
       stepper('ANTE (required)', () => ante, (x) => (ante = x), L.minAnte, Math.min(L.maxAnte, cap)),
       stepper('PAIR PLUS (optional)', () => pp, (x) => (pp = Math.min(x, state.me.chips - ante * 2)), 0, L.maxPairPlus),
-      el('div', 'muted', 'You must keep enough chips to match your ante with a Play bet.'),
+      el('div', 'muted', 'Keep enough chips to match your ante with a Play bet (you can raise it up to 3x if you can afford it).'),
       btn('Place bet', '', () => send({ t: 'bet', ante, pairPlus: pp })),
       el('div', 'paytable', 'Pair Plus: Pair 1:1 · Flush 3:1 · Straight 6:1 · Trips 30:1 · Str. Flush 40:1. Paid even if you fold. Ante Bonus (if you play): Straight 1:1 · Trips 4:1 · Str. Flush 5:1.'));
   }
@@ -104,12 +104,20 @@ function handPanel(extra = []) {
 function renderDeciding() {
   if (!state.inRound) return body.replaceChildren(el('div', 'panel big', 'Hand in progress'), el('div', 'muted', 'You’ll be dealt in next round.'));
   if (state.decision) {
-    return body.replaceChildren(handPanel(), el('div', 'panel big ' + (state.decision === 'play' ? 'gold' : ''), state.decision === 'play' ? `Playing ($${state.bet.ante} raised)` : 'Folded'), el('div', 'muted', 'Waiting for other players…'));
+    const mult = state.playBet / state.bet.ante;
+    return body.replaceChildren(handPanel(), el('div', 'panel big ' + (state.decision === 'play' ? 'gold' : ''), state.decision === 'play' ? `Playing: $${state.playBet} (${mult}x)` : 'Folded'), el('div', 'muted', 'Waiting for other players…'));
   }
-  body.replaceChildren(handPanel(), el('div', 'row', null, [
+  const ante = state.bet.ante;
+  const plays = [];
+  for (let m = 1; m <= state.limits.maxPlayMult; m++) {
+    const b = btn(`PLAY ${m}x`, 'play', () => send({ t: 'decide', play: true, mult: m }));
+    b.append(el('small', '', `$${ante * m}`));
+    b.disabled = ante * m > state.me.chips;
+    plays.push(b);
+  }
+  body.replaceChildren(handPanel(), el('div', 'row playrow', null, plays),
     btn('FOLD', 'fold', () => send({ t: 'decide', play: false })),
-    btn(`PLAY $${state.bet.ante}`, 'play', () => send({ t: 'decide', play: true })),
-  ]), el('div', 'muted', 'Dealer needs Queen-high or better to qualify. Folding loses your Ante.'));
+    el('div', 'muted', `Play bet is 1x–${state.limits.maxPlayMult}x your $${ante} Ante. Dealer needs Queen-high or better to qualify. Folding loses your Ante.`));
 }
 
 function renderShowdown() {

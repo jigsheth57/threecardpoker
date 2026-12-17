@@ -41,7 +41,7 @@ Run the tests with `npm test`.
 | Phase | What happens | Time limit |
 |---|---|---|
 | **Betting** | Each player chooses an Ante (and optional Pair Plus). The hand deals when everyone has bet, or the timer ends. Players who didn't bet sit the hand out. | 25 s |
-| **Deciding** | Everyone gets 3 face-down cards on their phone and chooses **Play** (a bet equal to the Ante) or **Fold**. | 30 s (no choice = fold) |
+| **Deciding** | Everyone gets 3 face-down cards on their phone and chooses **Play** (a Play bet of **1x, 2x or 3x** their Ante) or **Fold**. | 30 s (no choice = fold) |
 | **Showdown** | The dealer's cards flip for everyone. Hands that played are revealed on the table; folded hands stay hidden. Payouts are settled. | 12 s, then the next hand starts |
 
 New players can join at any time and are dealt in on the next hand. If you disconnect, you keep your chips and your seat is freed. If you drop below $2 you're topped up to $100.
@@ -59,7 +59,7 @@ New players can join at any time and are dealt in on the next hand. If you disco
 
 ### On the table screen
 
-During the decision phase the table shows who is still deciding, who is playing and who has folded, but all cards stay face-down:
+Each seat shows that player's **Ante**, **Pair Plus** and **Play** bets as chips (with the Play multiplier). A player who folds gets a red **FOLD** stamp that stays on their seat through the showdown. The **Standings** panel above the QR code ranks everyone by chips, with their gain or loss against the $100 start. Cards stay face-down until the showdown:
 
 ![Table while players decide](docs/table-deciding.png)
 
@@ -67,7 +67,7 @@ During the decision phase the table shows who is still deciding, who is playing 
 
 ### 1. Bets
 
-- **Ante** (required): your main bet against the dealer. $1 minimum. You must keep enough chips to match it with a Play bet.
+- **Ante** (required): your main bet against the dealer. $1 minimum. You must keep enough chips to cover at least a 1x Play bet.
 - **Pair Plus** (optional): a side bet that pays if your 3 cards are a pair or better, **regardless of the dealer's hand**, and even if you fold.
 - **Ante Bonus** (automatic): a bonus on the Ante for a strong hand, paid whenever you play, even if the dealer doesn't qualify.
 
@@ -75,7 +75,7 @@ During the decision phase the table shows who is still deciding, who is playing 
 
 You and the dealer each get 3 cards from a standard 52-card deck, freshly shuffled every hand. After looking at your cards you either:
 
-- **Play**: place a Play bet equal to your Ante, or
+- **Play**: place a Play bet of **1x, 2x or 3x your Ante** (as many chips as you can afford), or
 - **Fold**: give up your cards and forfeit your Ante. Your Pair Plus bet is still paid or lost on its own.
 
 ### 3. Dealer qualification and payouts
@@ -114,11 +114,11 @@ Aces play high or low in a straight: **A-2-3** is the lowest straight and **Q-K-
 
 ### Worked example
 
-Ante $10, Pair Plus $5, you play (another $10) with a pair of 8s, and the dealer has Queen-high and qualifies but your pair beats them:
+Ante $10, Pair Plus $5, you play 2x (a $20 Play bet) with a pair of 8s, and the dealer qualifies with Queen-high but your pair beats them:
 
-- Ante +$10, Play +$10 → **+$20**
+- Ante +$10, Play +$20 → **+$30**
 - Pair Plus (pair, 1:1) → **+$5**
-- Net: **+$25**
+- Net: **+$35**
 
 The same hand folded would be: Ante −$10, Pair Plus +$5 → **−$5**.
 
