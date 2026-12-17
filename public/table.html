@@ -21,14 +21,18 @@
       </div>
       <div id="seats"></div>
     </div></div></div>
-    <aside class="side">
-      <h2>STANDINGS</h2>
-      <ol class="standings" id="standings"></ol>
-      <h2>SCAN TO JOIN</h2>
-      <img id="qr" alt="Join QR code">
-      <div class="url" id="url"></div>
-      <div class="muted" id="count"></div>
-    </aside>
+    <div class="sidecol">
+      <aside class="side">
+        <h2>STANDINGS</h2>
+        <ol class="standings" id="standings"></ol>
+      </aside>
+      <aside class="side">
+        <h2>SCAN TO JOIN</h2>
+        <img id="qr" alt="Join QR code">
+        <div class="url" id="url"></div>
+        <div class="muted" id="count"></div>
+      </aside>
+    </div>
   </div>
 <script type="module">
 import { renderCards, connect, countdown, money } from './common.js';
