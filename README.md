@@ -31,7 +31,7 @@ Options (environment variables):
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | Port to listen on |
-| `PUBLIC_URL` | auto-detected LAN address | URL encoded in the QR code (set this if the detected IP is wrong, or when hosting behind a proxy) |
+| `PUBLIC_URL` | derived from how you open the table page | Forces the URL in the QR code. By default it follows the address you opened `table.html` with: a public host name is used as-is (reverse-proxy `X-Forwarded-Host`/`X-Forwarded-Proto` are honoured), while `localhost` is replaced by the machine's LAN IP |
 | `RESULT_MS` | `12000` | How long results stay on screen before the next hand |
 
 Run the tests with `npm test`.

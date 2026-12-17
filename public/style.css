@@ -80,3 +80,6 @@ input[type=text] { width:100%; font:inherit; font-size:20px; padding:14px; borde
 .lines div { display:flex; justify-content:space-between; gap:10px; }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#b3261e; padding:10px 18px; border-radius:10px; }
 .paytable { font-size:12px; opacity:.75; text-align:left; }
+
+[hidden] { display:none !important; }
+input[type=text] { -webkit-appearance:none; appearance:none; -webkit-user-select:text; user-select:text; touch-action:manipulation; font-size:20px; }

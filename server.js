@@ -15,13 +15,28 @@ function lanIp() {
     for (const i of list || []) if (i.family === 'IPv4' && !i.internal) return i.address;
   return 'localhost';
 }
-const BASE = (process.env.PUBLIC_URL || `http://${lanIp()}:${PORT}`).replace(/\/$/, '');
+const FIXED_BASE = process.env.PUBLIC_URL && process.env.PUBLIC_URL.replace(/\/$/, '');
+
+// The join URL follows how the table screen was opened: a public host name is used
+// as-is (honouring reverse-proxy headers); localhost is swapped for the machine's LAN IP.
+function joinBase(req) {
+  if (FIXED_BASE) return FIXED_BASE;
+  const first = (v) => (v ? String(v).split(',')[0].trim() : '');
+  const host = first(req.headers['x-forwarded-host']) || req.headers.host || `localhost:${PORT}`;
+  const proto = first(req.headers['x-forwarded-proto']) || 'http';
+  const hostname = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  if (['localhost', '127.0.0.1', '::1', '0.0.0.0', ''].includes(hostname)) {
+    const port = (host.match(/:(\d+)$/) || [])[1];
+    return `${proto}://${lanIp()}${port ? ':' + port : ''}`;
+  }
+  return `${proto}://${host}`;
+}
 
 const app = express();
 app.use(express.static(join(here, 'public')));
 app.get('/', (_req, res) => res.redirect('/table.html'));
-app.get('/api/join-info', async (_req, res) => {
-  const url = `${BASE}/play.html`;
+app.get('/api/join-info', async (req, res) => {
+  const url = `${joinBase(req)}/play.html`;
   res.json({ url, qr: await QRCode.toDataURL(url, { margin: 1, width: 480, color: { dark: '#0b3d2e', light: '#ffffff' } }) });
 });
 
@@ -78,5 +93,5 @@ setInterval(() => wss.clients.forEach((c) => c.ping()), 25000);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Table screen : http://localhost:${PORT}/table.html`);
-  console.log(`Players join : ${BASE}/play.html  (scan the QR on the table screen)`);
+  console.log(`Players join : ${FIXED_BASE || `http://${lanIp()}:${PORT}`}/play.html  (scan the QR on the table screen)`);
 });
