@@ -1,0 +1,189 @@
+// Table state machine. Knows nothing about sockets; the server wires `onChange`.
+import { newDeck, evaluate, settle, dealerQualifies, compare } from './hands.js';
+
+export const MAX_SEATS = 8;
+export const START_CHIPS = 100;
+export const MIN_ANTE = 1;
+export const MAX_ANTE = 100;
+export const MAX_PAIR_PLUS = 100;
+const BET_MS = 25000, DECIDE_MS = 30000, RESULT_MS = Number(process.env.RESULT_MS) || 12000;
+
+export class Game {
+  constructor(onChange, timing = {}) {
+    this.onChange = onChange;
+    this.t = { bet: BET_MS, decide: DECIDE_MS, result: RESULT_MS, ...timing };
+    this.players = new Map(); // token -> player
+    this.bank = new Map();    // token -> chips kept after leaving/disconnecting
+    this.phase = 'betting';   // betting | deciding | showdown
+    this.round = 0;
+    this.dealer = null;
+    this.deadline = null;
+    this.timer = null;
+    this.startBetting();
+  }
+
+  seatOf(p) { return p.seat; }
+  get seated() { return [...this.players.values()].sort((a, b) => a.seat - b.seat); }
+  inRound() { return this.seated.filter((p) => p.inRound); }
+
+  join(token, name) {
+    let p = this.players.get(token);
+    name = String(name || '').trim().slice(0, 14) || 'Player';
+    if (p) { p.connected = true; p.leaving = false; if (name) p.name = name; this.changed(); return { ok: true, player: p }; }
+    const used = new Set(this.seated.map((x) => x.seat));
+    let seat = -1;
+    for (let i = 0; i < MAX_SEATS; i++) if (!used.has(i)) { seat = i; break; }
+    if (seat < 0) return { ok: false, error: 'Table is full (8 players max).' };
+    p = {
+      token, name, seat, chips: this.bank.get(token) ?? START_CHIPS, connected: true, leaving: false,
+      bet: null, inRound: false, cards: null, decision: null, hand: null, result: null,
+    };
+    this.players.set(token, p);
+    this.changed();
+    return { ok: true, player: p };
+  }
+
+  disconnect(token) {
+    const p = this.players.get(token);
+    if (!p) return;
+    p.connected = false;
+    // Free the seat right away if they aren't part of the current hand.
+    if (!p.inRound) this.remove(p);
+    this.changed();
+  }
+
+  leave(token) {
+    const p = this.players.get(token);
+    if (!p) return;
+    if (p.inRound) { p.leaving = true; p.connected = false; } else this.remove(p);
+    this.changed();
+  }
+
+  remove(p) { this.bank.set(p.token, p.chips); this.players.delete(p.token); }
+
+  placeBet(token, ante, pairPlus) {
+    const p = this.players.get(token);
+    if (!p || this.phase !== 'betting') return 'Betting is closed.';
+    ante = Math.floor(Number(ante)); pairPlus = Math.floor(Number(pairPlus) || 0);
+    if (!(ante >= MIN_ANTE && ante <= MAX_ANTE)) return `Ante must be ${MIN_ANTE}-${MAX_ANTE}.`;
+    if (!(pairPlus >= 0 && pairPlus <= MAX_PAIR_PLUS)) return `Pair Plus must be 0-${MAX_PAIR_PLUS}.`;
+    if (ante * 2 + pairPlus > p.chips) return 'Not enough chips (you must cover a matching Play bet).';
+    p.bet = { ante, pairPlus };
+    this.changed();
+    if (this.seated.every((x) => x.bet || !x.connected)) this.deal();
+    return null;
+  }
+
+  clearBet(token) {
+    const p = this.players.get(token);
+    if (p && this.phase === 'betting') { p.bet = null; this.changed(); }
+  }
+
+  decide(token, play) {
+    const p = this.players.get(token);
+    if (!p || this.phase !== 'deciding' || !p.inRound || p.decision) return;
+    p.decision = play ? 'play' : 'fold';
+    if (play) p.chips -= p.bet.ante;
+    this.changed();
+    if (this.inRound().every((x) => x.decision)) this.showdown();
+  }
+
+  // ---- phases ----
+  setTimer(ms, fn) {
+    clearTimeout(this.timer);
+    this.deadline = Date.now() + ms;
+    this.timer = setTimeout(fn, ms);
+  }
+
+  startBetting() {
+    this.phase = 'betting';
+    this.dealer = null;
+    for (const p of [...this.players.values()]) {
+      if (p.leaving || !p.connected) { this.remove(p); continue; }
+      Object.assign(p, { bet: null, inRound: false, cards: null, decision: null, hand: null, result: null });
+      if (p.chips < MIN_ANTE * 2) { p.chips = START_CHIPS; p.rebought = true; } else p.rebought = false;
+    }
+    this.setTimer(this.t.bet, () => this.deal());
+    this.changed();
+  }
+
+  deal() {
+    const bettors = this.seated.filter((p) => p.bet && p.connected);
+    if (!bettors.length) { this.startBetting(); return; } // nobody bet: restart the clock
+    this.round++;
+    const deck = newDeck();
+    this.phase = 'deciding';
+    for (const p of this.seated) {
+      if (p.bet && p.connected) {
+        p.inRound = true;
+        p.chips -= p.bet.ante + p.bet.pairPlus;
+        p.cards = [deck.pop(), deck.pop(), deck.pop()];
+        p.hand = evaluate(p.cards);
+      } else { p.bet = null; p.inRound = false; }
+    }
+    const cards = [deck.pop(), deck.pop(), deck.pop()];
+    this.dealer = { cards, hand: evaluate(cards), revealed: false };
+    this.setTimer(this.t.decide, () => {
+      for (const p of this.inRound()) if (!p.decision) this.decide(p.token, false);
+    });
+    this.changed();
+  }
+
+  showdown() {
+    this.phase = 'showdown';
+    this.dealer.revealed = true;
+    this.dealer.qualifies = dealerQualifies(this.dealer.hand);
+    for (const p of this.inRound()) {
+      const played = p.decision === 'play';
+      const r = settle({ ...p.bet, played }, p.hand, this.dealer.hand);
+      p.chips += r.ret;
+      p.result = { ...r, outcome: !played ? 'fold' : !this.dealer.qualifies ? 'nq' : ['lose', 'tie', 'win'][Math.sign(compare(p.hand, this.dealer.hand)) + 1] };
+    }
+    this.setTimer(this.t.result, () => this.startBetting());
+    this.changed();
+  }
+
+  // ---- views (hidden info is stripped here, never on the client) ----
+  changed() { this.onChange(); }
+
+  tableView() {
+    const reveal = this.phase === 'showdown';
+    const seats = Array.from({ length: MAX_SEATS }, (_, i) => {
+      const p = this.seated.find((x) => x.seat === i);
+      if (!p) return null;
+      let status = 'waiting';
+      if (this.phase === 'betting') status = p.bet ? 'ready' : 'betting';
+      else if (p.inRound) status = p.decision === 'play' ? 'playing' : p.decision === 'fold' ? 'folded' : 'thinking';
+      else status = 'sitting-out';
+      const out = { seat: i, name: p.name, chips: p.chips, status, connected: p.connected, bet: p.inRound || p.bet ? p.bet : null };
+      if (reveal && p.inRound) {
+        out.result = { net: p.result.net, outcome: p.result.outcome };
+        out.hand = p.hand.detail;
+        if (p.decision === 'play') out.cards = p.cards; // folded hands stay hidden
+      }
+      return out;
+    });
+    return {
+      view: 'table', phase: this.phase, round: this.round, deadline: this.deadline, seats,
+      dealer: this.dealer && {
+        cards: reveal ? this.dealer.cards : null, hand: reveal ? this.dealer.hand.detail : null,
+        qualifies: reveal ? this.dealer.qualifies : null,
+      },
+    };
+  }
+
+  playerView(token) {
+    const p = this.players.get(token);
+    if (!p) return null;
+    const reveal = this.phase === 'showdown';
+    return {
+      view: 'player', phase: this.phase, deadline: this.deadline, round: this.round,
+      me: { seat: p.seat, name: p.name, chips: p.chips, rebought: !!p.rebought },
+      bet: p.bet, inRound: p.inRound, cards: p.inRound ? p.cards : null,
+      hand: p.inRound ? p.hand.detail : null, decision: p.decision,
+      result: reveal && p.inRound ? p.result : null,
+      dealer: reveal ? { cards: this.dealer.cards, hand: this.dealer.hand.detail, qualifies: this.dealer.qualifies } : null,
+      limits: { minAnte: MIN_ANTE, maxAnte: MAX_ANTE, maxPairPlus: MAX_PAIR_PLUS },
+    };
+  }
+}

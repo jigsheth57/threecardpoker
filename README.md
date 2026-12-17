@@ -1,0 +1,145 @@
+# ♠ Three Card Poker ♥
+
+A casino-style **Three Card Poker** game for a room full of friends. One big screen shows the felt table; everyone else joins from their own phone by scanning a QR code. Each player plays against the dealer (not each other), sees only their own cards, and decides whether to **Play** or **Fold**.
+
+![Table showdown](docs/table-showdown.png)
+
+## Purpose
+
+Three Card Poker is normally something you can only play at a casino. This project brings the table to a living room, office or party:
+
+- **No app to install.** Players scan the QR code on the table screen and play in the phone browser.
+- **Private hands.** Cards are dealt to phones. The server never sends a player's cards to anyone else, and never sends the dealer's cards before showdown.
+- **Shared table screen.** Everyone can see who is seated, who is still betting, who is playing and who folded, without seeing anyone's cards. When the dealer's turn comes, everyone sees the dealer's hand.
+- Up to **8 players** per table. Everyone starts with **$100** in play chips (no real money).
+
+## Quick start
+
+Requires Node.js 18+.
+
+```bash
+npm install
+npm start
+```
+
+1. Open `http://localhost:3000/table.html` on the big screen (TV or laptop).
+2. Players on the **same Wi-Fi** scan the QR code shown on that screen and enter a name.
+3. Place bets, look at your cards, play or fold.
+
+Options (environment variables):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | Port to listen on |
+| `PUBLIC_URL` | auto-detected LAN address | URL encoded in the QR code (set this if the detected IP is wrong, or when hosting behind a proxy) |
+| `RESULT_MS` | `12000` | How long results stay on screen before the next hand |
+
+Run the tests with `npm test`.
+
+## How a hand plays
+
+| Phase | What happens | Time limit |
+|---|---|---|
+| **Betting** | Each player chooses an Ante (and optional Pair Plus). The hand deals when everyone has bet, or the timer ends. Players who didn't bet sit the hand out. | 25 s |
+| **Deciding** | Everyone gets 3 face-down cards on their phone and chooses **Play** (a bet equal to the Ante) or **Fold**. | 30 s (no choice = fold) |
+| **Showdown** | The dealer's cards flip for everyone. Hands that played are revealed on the table; folded hands stay hidden. Payouts are settled. | 12 s, then the next hand starts |
+
+New players can join at any time and are dealt in on the next hand. If you disconnect, you keep your chips and your seat is freed. If you drop below $2 you're topped up to $100.
+
+### On the phone
+
+<table>
+<tr>
+<td align="center"><img src="docs/phone-join.png" width="220"><br><sub>1. Join</sub></td>
+<td align="center"><img src="docs/phone-betting.png" width="220"><br><sub>2. Bet</sub></td>
+<td align="center"><img src="docs/phone-deciding.png" width="220"><br><sub>3. Play or fold</sub></td>
+<td align="center"><img src="docs/phone-showdown.png" width="220"><br><sub>4. Result</sub></td>
+</tr>
+</table>
+
+### On the table screen
+
+During the decision phase the table shows who is still deciding, who is playing and who has folded, but all cards stay face-down:
+
+![Table while players decide](docs/table-deciding.png)
+
+## Rules of the game
+
+### 1. Bets
+
+- **Ante** (required): your main bet against the dealer. $1 minimum. You must keep enough chips to match it with a Play bet.
+- **Pair Plus** (optional): a side bet that pays if your 3 cards are a pair or better, **regardless of the dealer's hand**, and even if you fold.
+- **Ante Bonus** (automatic): a bonus on the Ante for a strong hand, paid whenever you play, even if the dealer doesn't qualify.
+
+### 2. The deal and your decision
+
+You and the dealer each get 3 cards from a standard 52-card deck, freshly shuffled every hand. After looking at your cards you either:
+
+- **Play**: place a Play bet equal to your Ante, or
+- **Fold**: give up your cards and forfeit your Ante. Your Pair Plus bet is still paid or lost on its own.
+
+### 3. Dealer qualification and payouts
+
+The dealer needs **Queen-high or better** to qualify.
+
+| Situation | Result |
+|---|---|
+| Dealer **does not qualify** | Ante pays 1:1, Play bet is returned |
+| Dealer qualifies and you **beat** them | Ante and Play both pay 1:1 |
+| Dealer qualifies and **beats you** | You lose Ante and Play |
+| **Tie** with a qualifying dealer | Ante and Play push (returned) |
+
+### 4. Hand rankings (high to low)
+
+Because there are only 3 cards, a **straight beats a flush** (fewer 3-card straights exist than flushes).
+
+1. **Straight Flush**: three suited cards in sequence
+2. **Three of a Kind**
+3. **Straight**: three cards in sequence
+4. **Flush**: three suited cards
+5. **Pair**
+6. **High Card**
+
+Aces play high or low in a straight: **A-2-3** is the lowest straight and **Q-K-A** the highest. Straights do not wrap around (K-A-2 is not a straight).
+
+### 5. Side-bet paytables
+
+| Hand | Pair Plus | Ante Bonus |
+|---|---|---|
+| Straight Flush | 40:1 | 5:1 |
+| Three of a Kind | 30:1 | 4:1 |
+| Straight | 6:1 | 1:1 |
+| Flush | 3:1 | – |
+| Pair | 1:1 | – |
+
+### Worked example
+
+Ante $10, Pair Plus $5, you play (another $10) with a pair of 8s, and the dealer has Queen-high and qualifies but your pair beats them:
+
+- Ante +$10, Play +$10 → **+$20**
+- Pair Plus (pair, 1:1) → **+$5**
+- Net: **+$25**
+
+The same hand folded would be: Ante −$10, Pair Plus +$5 → **−$5**.
+
+## Project layout
+
+```
+hands.js         Deck, hand evaluation, comparison, payout math (pure, unit-tested)
+hands.test.js    Tests for rankings, tie-breaks, qualification and payouts
+game.js          Table state machine: seats, phases, timers, per-viewer state
+server.js        Express + WebSocket server, QR code endpoint
+public/
+  table.html     Big-screen table view
+  play.html      Phone view
+  common.js      Card rendering and WebSocket helper
+  style.css      Casino styling
+docs/            Screenshots used in this README
+```
+
+**How hidden information works:** the server builds a separate view for each viewer (`tableView()` and `playerView()` in `game.js`). Cards a viewer isn't allowed to see are never included in what is sent, so nothing can be read from the browser's network traffic.
+
+## Not included
+
+- The optional **6-Card Bonus** side bet.
+- Real money, accounts or persistent storage. Chips live in server memory and reset when the server restarts.

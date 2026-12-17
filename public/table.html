@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three Card Poker – Table</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="table">
+  <div class="topbar">
+    <h1>♠ THREE CARD POKER ♥</h1>
+    <div class="phase"><span id="phase"></span><span class="timer" id="timer"></span></div>
+    <div id="round" class="muted"></div>
+  </div>
+  <div class="main">
+    <div class="tablewrap"><div class="rail"><div class="felt" id="felt">
+      <div class="arc a1">Dealer must have Queen-high to qualify</div>
+      <div class="arc a2">Pair Plus: Pair 1:1 · Flush 3:1 · Straight 6:1 · Trips 30:1 · Str. Flush 40:1</div>
+      <div class="dealer">
+        <div class="label">Dealer <span id="dq"></span></div>
+        <div class="cards" id="dcards"></div>
+        <div class="hand" id="dhand"></div>
+      </div>
+      <div id="seats"></div>
+    </div></div></div>
+    <aside class="side">
+      <h2>SCAN TO JOIN</h2>
+      <img id="qr" alt="Join QR code">
+      <div class="url" id="url"></div>
+      <div class="muted" id="count"></div>
+    </aside>
+  </div>
+<script type="module">
+import { renderCards, connect, countdown, money } from './common.js';
+let state = null;
+const $ = (id) => document.getElementById(id);
+fetch('/api/join-info').then((r) => r.json()).then((j) => { $('qr').src = j.qr; $('url').textContent = j.url; });
+connect((ws) => ws.send(JSON.stringify({ t: 'table' })), (m) => { if (m.view === 'table') { state = m; render(); } });
+countdown($('timer'), () => state && state.deadline);
+
+const PHASE = { betting: 'Place your bets', deciding: 'Players are deciding: Play or Fold?', showdown: 'Showdown' };
+const STATUS = { betting: 'Betting', ready: 'Bet placed', thinking: 'Deciding…', playing: 'PLAYING', folded: 'FOLDED', 'sitting-out': 'Sitting out' };
+
+function render() {
+  $('phase').textContent = PHASE[state.phase];
+  $('round').textContent = state.round ? `Hand #${state.round}` : '';
+  $('count').textContent = `${state.seats.filter(Boolean).length} / 8 players`;
+  const d = state.dealer;
+  renderCards($('dcards'), d && d.cards, d ? 3 : 0);
+  $('dhand').textContent = d && d.hand ? d.hand : '';
+  $('dq').textContent = d && d.qualifies != null ? (d.qualifies ? '· QUALIFIES' : '· DOES NOT QUALIFY') : '';
+  $('seats').replaceChildren(...state.seats.map((s, i) => seatEl(s, i)));
+}
+
+function seatEl(s, i) {
+  const el = document.createElement('div');
+  // Seats sit on an arc around the lower half of the table.
+  const ang = Math.PI * (0.93 - 0.86 * i / 7);
+  el.style.left = 50 + 40 * Math.cos(ang) + '%';
+  el.style.top = 10 + 72 * Math.sin(ang) + '%';
+  const plate = document.createElement('div'); plate.className = 'plate';
+  const add = (parent, cls, text) => { const x = document.createElement('div'); x.className = cls; x.textContent = text; parent.append(x); return x; };
+  if (!s) { el.className = 'seat empty'; add(plate, 'name', `Seat ${i + 1}`); el.append(plate); return el; }
+  const won = s.result && s.result.net > 0;
+  el.className = `seat ${s.status}${won ? ' win' : ''}`;
+  add(plate, 'name', s.name + (s.connected ? '' : ' (away)'));
+  add(plate, 'chips', '$' + s.chips);
+  if (s.status === 'playing' || s.status === 'folded' || s.status === 'thinking') {
+    const c = document.createElement('div'); c.className = 'cards';
+    renderCards(c, s.cards, 3); // face-down unless showdown revealed them (played hands only)
+    if (s.status === 'folded') c.style.opacity = .35;
+    plate.append(c);
+  }
+  const spot = add(plate, 'spot' + (s.bet ? ' has' : ''), s.bet ? '$' + s.bet.ante : 'ANTE');
+  add(plate, 'pp', s.bet && s.bet.pairPlus ? `Pair Plus $${s.bet.pairPlus}` : '');
+  if (!s.result) add(plate, 'status', STATUS[s.status]);
+  if (s.result) {
+    if (s.hand && s.cards) add(plate, 'muted', s.hand);
+    const r = add(plate, 'res', '');
+    const t = { win: 'WIN', lose: 'LOSE', tie: 'PUSH', nq: 'DEALER N/Q', fold: 'FOLDED' }[s.result.outcome];
+    r.append(t + ' ');
+    const n = document.createElement('span'); n.className = 'net ' + (s.result.net > 0 ? 'pos' : s.result.net < 0 ? 'neg' : '');
+    n.textContent = money(s.result.net); r.append(n);
+  }
+  el.append(plate);
+  return el;
+}
+</script>
+</body></html>
