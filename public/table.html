@@ -76,8 +76,8 @@ function renderStandings() {
 function seatEl(s, i) {
   const el = document.createElement('div');
   // Seats sit on an arc around the lower half of the table.
-  const ang = Math.PI * (0.93 - 0.86 * i / 7);
-  el.style.left = 50 + 40 * Math.cos(ang) + '%';
+  const ang = Math.PI * (0.95 - 0.9 * i / 7);
+  el.style.left = 50 + 41 * Math.cos(ang) + '%';
   el.style.top = 10 + 72 * Math.sin(ang) + '%';
   const plate = document.createElement('div'); plate.className = 'plate';
   const add = (parent, cls, text) => { const x = document.createElement('div'); x.className = cls; x.textContent = text; parent.append(x); return x; };

@@ -109,3 +109,11 @@ input[type=text] { -webkit-appearance:none; appearance:none; -webkit-user-select
 .playrow .btn { padding:12px 4px; font-size:17px; }
 .sidecol { align-self:stretch; display:flex; flex-direction:column; justify-content:space-between; gap:14px; padding:8px 0 14px; }
 .sidecol .side { align-self:auto; }
+
+/* tighter plates so seats don't collide when results are shown */
+.seat { width:clamp(100px,9vw,142px); }
+.seat .plate { padding:4px 6px; }
+.bets { margin:3px 0 2px; }
+.seat .cards { margin:2px 0; }
+.seat .res { font-size:15px; line-height:1.15; }
+.seat .muted { font-size:13px; line-height:1.1; }
