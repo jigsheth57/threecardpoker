@@ -1,0 +1,179 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import Aurora from './components/reactbits/Aurora.jsx';
+import Particles from './components/reactbits/Particles.jsx';
+import ShinyText from './components/reactbits/ShinyText.jsx';
+import CountUp from './components/reactbits/CountUp/CountUp.jsx';
+import { Hand } from './lib/Cards.jsx';
+import { useSocket, useCountdown, money, reducedMotion } from './lib/socket.js';
+
+const PHASE = { betting: 'Place your bets', deciding: 'Players are deciding: Play or Fold?', showdown: 'Showdown' };
+const STATUS = { betting: 'Betting', ready: 'Bet placed', thinking: 'Deciding…', playing: 'PLAYING', folded: 'FOLDED', 'sitting-out': 'Sitting out' };
+const OUTCOME = { win: 'WIN', lose: 'LOSE', tie: 'PUSH', nq: 'DEALER N/Q', fold: 'FOLDED' };
+
+const Chips = ({ value, className }) => (
+  <CountUp className={className} to={value} from={value} prefix="$" duration={0.9} trigger="load" />
+);
+
+function Coin({ label, amt, cls, text }) {
+  const ref = useRef(null), had = useRef(amt > 0);
+  useLayoutEffect(() => {
+    if (amt > 0 && !had.current) gsap.fromTo(ref.current, { scale: 0, y: -28, rotation: -120 }, { scale: 1, y: 0, rotation: 0, duration: 0.55, ease: 'back.out(2)' });
+    had.current = amt > 0;
+  }, [amt]);
+  return (
+    <div className={`bet ${cls}${amt > 0 ? ' has' : ''}`}>
+      <div className="coin" ref={ref}>{text != null ? text : amt > 0 ? '$' + amt : '–'}</div>
+      <small>{label}</small>
+    </div>
+  );
+}
+
+function Stamp() {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const tl = gsap.timeline();
+    tl.fromTo(ref.current, { scale: 3.2, opacity: 0, rotation: -38 }, { scale: 1, opacity: 1, rotation: -14, duration: 0.32, ease: 'power4.in' })
+      .to(ref.current, { x: 4, yoyo: true, repeat: 5, duration: 0.04 });
+    return () => tl.kill();
+  }, []);
+  return <div className="stamp" ref={ref}>FOLD</div>;
+}
+
+function Seat({ s, i }) {
+  const ang = Math.PI * (0.95 - (0.9 * i) / 7); // seats sit on an arc around the lower half of the table
+  const style = { left: 50 + 41 * Math.cos(ang) + '%', top: 10 + 72 * Math.sin(ang) + '%' };
+  const plate = useRef(null);
+  const won = !!(s && s.result && s.result.net > 0);
+  useLayoutEffect(() => {
+    if (!won || !plate.current) return;
+    const t = gsap.fromTo(plate.current, { scale: 1 }, { scale: 1.07, yoyo: true, repeat: 3, duration: 0.28, ease: 'sine.inOut' });
+    return () => t.kill();
+  }, [won]);
+
+  if (!s) return <div className="seat empty" style={style}><div className="plate"><div className="name">Seat {i + 1}</div></div></div>;
+  const folded = s.status === 'folded';
+  const bt = s.bet || { ante: 0, pairPlus: 0, play: 0 };
+  const showCards = s.status === 'playing' || folded || s.status === 'thinking';
+  const r = s.result;
+  return (
+    <div className={`seat ${s.status}${won ? ' win' : ''}`} style={style}>
+      <div className="plate" ref={plate}>
+        <div className="name">{s.name}{s.connected ? '' : ' (away)'}</div>
+        <Chips className="chips" value={s.chips} />
+        {showCards && <div style={folded ? { opacity: 0.35 } : null}><Hand cards={s.cards} /></div>}
+        <div className="bets">
+          <Coin label="Ante" amt={bt.ante} cls="ante" />
+          <Coin label="Pair+" amt={bt.pairPlus} cls="pp" />
+          <Coin label={bt.play && bt.ante ? `Play ${Math.round(bt.play / bt.ante)}x` : 'Play'} amt={bt.play} cls="play" text={folded ? '✕' : null} />
+        </div>
+        {folded && <Stamp />}
+        {!r && <div className="status">{STATUS[s.status]}</div>}
+        {r && s.hand && s.cards && <div className="muted">{s.hand}</div>}
+        {r && (
+          <div className="res">
+            {OUTCOME[r.outcome]} <span className={'net ' + (r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : '')}>{money(r.net)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Ranked list; rows glide to their new position (FLIP) when the order changes. */
+function Standings({ rows, start }) {
+  const ref = useRef(null), prev = useRef(new Map());
+  useLayoutEffect(() => {
+    ref.current.querySelectorAll('li[data-k]').forEach((li) => {
+      const top = li.offsetTop, p = prev.current.get(li.dataset.k);
+      if (p === undefined) gsap.from(li, { opacity: 0, x: 24, duration: 0.45 });
+      else if (p !== top) gsap.fromTo(li, { y: p - top }, { y: 0, duration: 0.7, ease: 'power3.out' });
+      prev.current.set(li.dataset.k, top);
+    });
+  });
+  return (
+    <ol className="standings" ref={ref}>
+      {rows.length === 0 && <li className="none">Waiting for players…</li>}
+      {rows.map((p, i) => {
+        const d = p.chips - start;
+        return (
+          <li key={p.seat} data-k={p.seat}>
+            <span className="rank">{i + 1}</span>
+            <span className="nm">{p.name}</span>
+            <Chips className="amt" value={p.chips} />
+            <span className={'dl ' + (d > 0 ? 'pos' : d < 0 ? 'neg' : '')}>{d ? (d > 0 ? '+' : '-') + Math.abs(d) : ''}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function PhaseBanner({ text }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => { gsap.fromTo(ref.current, { y: -14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }); }, [text]);
+  return <span ref={ref}>{text}</span>;
+}
+
+export default function Table() {
+  const [state, setState] = useState(null);
+  const [join, setJoin] = useState(null);
+  const root = useRef(null);
+  useSocket({ onOpen: (send) => send({ t: 'table' }), onMessage: (m) => m.view === 'table' && setState(m) });
+  const left = useCountdown(state?.deadline);
+  const paused = reducedMotion();
+
+  useEffect(() => { fetch('/api/join-info').then((r) => r.json()).then(setJoin).catch(() => {}); }, []);
+  useLayoutEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.from('.topbar', { y: -50, opacity: 0, duration: 0.7, ease: 'power3.out' });
+      gsap.from('.rail', { y: 60, opacity: 0, scale: 0.96, duration: 1, ease: 'power3.out', delay: 0.1 });
+      gsap.from('.side', { x: 60, opacity: 0, duration: 0.8, ease: 'power3.out', stagger: 0.15, delay: 0.3 });
+    }, root);
+    return () => ctx.revert();
+  }, []);
+
+  const d = state?.dealer;
+  return (
+    <>
+      <div className="bg" aria-hidden="true">
+        <Aurora colorStops={['#0b6b49', '#e6c35c', '#13324f']} amplitude={1.1} blend={0.6} speed={0.6} height={0.55} glow={0.7} layers={2} mouseInteraction={false} paused={paused} />
+        <Particles className="bg-particles" particleCount={90} particleColors={['#e6c35c', '#ffffff']} speed={0.05} particleBaseSize={70} moveParticlesOnHover={false} clickBurst={false} glow={0.6} twinkle={0.5} paused={paused} />
+      </div>
+      <div className="app" ref={root}>
+        <div className="topbar">
+          <h1><ShinyText text="♠ THREE CARD POKER ♥" color="#c9a640" shineColor="#fff6d6" speed={3.5} /></h1>
+          <div className="phase">
+            {state && <PhaseBanner text={PHASE[state.phase]} />}
+            {left != null && <span className="timer">{left}s</span>}
+          </div>
+          <div className="muted">{state?.round ? `Hand #${state.round}` : ''}</div>
+        </div>
+        <div className="main">
+          <div className="tablewrap"><div className="rail"><div className="felt">
+            <div className="arc a1">Dealer must have Queen-high to qualify</div>
+            <div className="arc a2">Pair Plus: Pair 1:1 · Flush 3:1 · Straight 6:1 · Trips 30:1 · Str. Flush 40:1</div>
+            <div className="dealer">
+              <div className="label">Dealer {d && d.qualifies != null ? (d.qualifies ? '· QUALIFIES' : '· DOES NOT QUALIFY') : ''}</div>
+              {d ? <Hand key={state.round} cards={d.cards} /> : <div className="cards" />}
+              <div className="hand">{d && d.hand ? d.hand : ''}</div>
+            </div>
+            {state && state.seats.map((s, i) => <Seat key={i} s={s} i={i} />)}
+          </div></div></div>
+          <div className="sidecol">
+            <aside className="side">
+              <h2>STANDINGS</h2>
+              <Standings rows={state?.standings || []} start={state?.startChips || 100} />
+            </aside>
+            <aside className="side">
+              <h2>SCAN TO JOIN</h2>
+              {join && <img src={join.qr} alt="Join QR code" />}
+              <div className="url">{join?.url}</div>
+              <div className="muted">{state ? state.seats.filter(Boolean).length : 0} / 8 players</div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

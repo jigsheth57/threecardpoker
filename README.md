@@ -15,11 +15,11 @@ Three Card Poker is normally something you can only play at a casino. This proje
 
 ## Quick start
 
-Requires Node.js 18+.
+Requires Node.js 20.19+ (the front end is built with Vite).
 
 ```bash
 npm install
-npm start
+npm start        # builds the front end, then starts the game server
 ```
 
 1. Open `http://localhost:3000/table.html` on the big screen (TV or laptop).
@@ -34,7 +34,7 @@ Options (environment variables):
 | `PUBLIC_URL` | derived from how you open the table page | Forces the URL in the QR code. By default it follows the address you opened `table.html` with: a public host name is used as-is (reverse-proxy `X-Forwarded-Host`/`X-Forwarded-Proto` are honoured), while `localhost` is replaced by the machine's LAN IP |
 | `RESULT_MS` | `12000` | How long results stay on screen before the next hand |
 
-Run the tests with `npm test`.
+Run the tests with `npm test`. For front-end development run `node server.js` in one terminal and `npm run dev` in another (Vite on port 5173 proxies the game server).
 
 ## How a hand plays
 
@@ -129,15 +129,23 @@ hands.js         Deck, hand evaluation, comparison, payout math (pure, unit-test
 hands.test.js    Tests for rankings, tie-breaks, qualification and payouts
 game.js          Table state machine: seats, phases, timers, per-viewer state
 server.js        Express + WebSocket server, QR code endpoint
-public/
-  table.html     Big-screen table view
-  play.html      Phone view
-  common.js      Card rendering and WebSocket helper
-  style.css      Casino styling
+web/             React front end (Vite multi-page build -> dist/)
+  table.html, play.html          Entry pages for the table screen and the phones
+  src/Table.jsx, src/Play.jsx    The two views
+  src/lib/                       WebSocket hook, countdown, playing-card component
+  src/components/reactbits/      React Bits components (Aurora, Particles, CountUp, ShinyText)
+  src/styles.css                 Casino styling
 docs/            Screenshots used in this README
 ```
 
 **How hidden information works:** the server builds a separate view for each viewer (`tableView()` and `playerView()` in `game.js`). Cards a viewer isn't allowed to see are never included in what is sent, so nothing can be read from the browser's network traffic.
+
+## Tech
+
+- **Server:** Node.js, Express, `ws` (WebSockets), `qrcode`.
+- **Front end:** React + Vite.
+- **Animation:** [GSAP](https://gsap.com) for card deals and flips, chip drops, the FOLD stamp, winner pulses and the animated standings order. [Lenis](https://lenis.darkroom.engineering) provides smooth scrolling on the phone view, driven from GSAP's ticker.
+- **Visual effects:** [React Bits](https://reactbits.dev) components: **Aurora** (table backdrop), **Particles** (phone backdrop), **CountUp** (chip counts and winnings) and **ShinyText** (titles). Motion respects the system *reduce motion* setting.
 
 ## Not included
 

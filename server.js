@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { Game } from './game.js';
@@ -33,7 +34,9 @@ function joinBase(req) {
 }
 
 const app = express();
-app.use(express.static(join(here, 'public')));
+const DIST = join(here, 'dist');
+if (!existsSync(DIST)) console.warn('dist/ not found: run `npm run build` first (npm start does this for you).');
+app.use(express.static(DIST));
 app.get('/', (_req, res) => res.redirect('/table.html'));
 app.get('/api/join-info', async (req, res) => {
   const url = `${joinBase(req)}/play.html`;
