@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import Particles from './components/reactbits/Particles.jsx';
 import ShinyText from './components/reactbits/ShinyText.jsx';
@@ -38,6 +38,17 @@ const Stepper = ({ label, value, onBump }) => (
   </div>
 );
 
+/** Buy-in tracker: one dot per buy-in the player is allowed, filled as they are used. */
+function Buyins({ used, max }) {
+  return (
+    <div className={'buyins' + (used >= max ? ' last' : '')}>
+      <span className="buyins-label">BUY-INS</span>
+      {Array.from({ length: max }, (_, i) => <i key={i} className={i < used ? 'used' : ''} />)}
+      <span className="buyins-count">{used} of {max} used{used >= max ? ' · last stack' : ''}</span>
+    </div>
+  );
+}
+
 function JoinForm({ initial, onJoin }) {
   const [name, setName] = useState(initial);
   return (
@@ -48,6 +59,30 @@ function JoinForm({ initial, onJoin }) {
       <button className="btn" type="submit">Take a seat</button>
     </form>
   );
+}
+
+/** Progress bar that drains over the phase; turns amber/red as time runs out. */
+function TimerBar({ deadline, duration, left }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    if (!deadline || !duration || !ref.current) return;
+    const remaining = Math.max(0, deadline - Date.now());
+    const t = gsap.fromTo(ref.current, { scaleX: Math.min(1, remaining / duration) }, { scaleX: 0, duration: remaining / 1000, ease: 'none' });
+    return () => t.kill();
+  }, [deadline, duration]);
+  const tone = left != null && left <= 5 ? ' crit' : left != null && left <= 10 ? ' warn' : '';
+  return <div className={'tbar' + tone}><i ref={ref} /></div>;
+}
+
+/** Big centered number for the last 5 seconds. Taps pass straight through it. */
+function CountdownOverlay({ left }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const t = gsap.fromTo(ref.current, { scale: 2, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(2)' });
+    return () => t.kill();
+  }, [left]);
+  return <div className="count-overlay" aria-live="assertive"><span ref={ref}>{left}</span></div>;
 }
 
 export default function Play() {
@@ -70,6 +105,9 @@ export default function Play() {
     },
   });
   const left = useCountdown(state?.deadline);
+  // Only nag when the player still has something to do this phase.
+  const urgent = !!state && left != null && left > 0 && left <= 5 &&
+    ((state.phase === 'betting' && !state.bet) || (state.phase === 'deciding' && state.inRound && !state.decision));
   const join = (name) => { localStorage.tcpName = name; send({ t: 'join', token, name }); };
 
   let screen;
@@ -100,11 +138,18 @@ export default function Play() {
           moveParticlesOnHover={false} clickBurst={false} glow={0.7} twinkle={0.5} drift="up" paused={reducedMotion()} />
       </div>
       <div className="app">
-        <div className="pbar">
-          <span>{state ? `${state.me.name} · seat ${state.me.seat + 1}` : 'Three Card Poker'}</span>
-          {state && <span className="gold"><CountUp to={state.me.chips} from={state.me.chips} prefix="$" duration={0.9} trigger="load" /></span>}
-          <span className="timer gold">{state && left != null ? left + 's' : ''}</span>
-        </div>
+        <header className="phead">
+          <div className="pbar">
+            <span>{state ? `${state.me.name} · seat ${state.me.seat + 1}` : 'Three Card Poker'}</span>
+            {state && <span className="gold"><CountUp to={state.me.chips} from={state.me.chips} prefix="$" duration={0.9} trigger="load" /></span>}
+            {state && left != null && (
+              <span className={'timer-pill' + (left <= 5 ? ' crit' : left <= 10 ? ' warn' : '')}>{left}s</span>
+            )}
+          </div>
+          {state && <Buyins used={state.me.buyins} max={state.me.maxBuyins} />}
+          {state && left != null && <TimerBar deadline={state.deadline} duration={state.duration} left={left} />}
+        </header>
+        {urgent && <CountdownOverlay left={left} />}
         {screen}
         {toast && <div className="toast">{toast}</div>}
       </div>
@@ -120,8 +165,20 @@ function Betting({ state, send, ante, pp, setAnte, setPp }) {
   const p = Math.min(pp, maxPp);
   return (
     <>
-      {state.me.rebought && <div className="muted">You were topped up with fresh chips. Good luck!</div>}
-      {state.bet ? (
+      {state.me.rebought && (
+        <div className="panel">
+          <div className="gold">Buy-in {state.me.buyins} of {state.me.maxBuyins}: you were topped up to $100.</div>
+          {state.me.buyins >= state.me.maxBuyins && <div className="muted">That was your last buy-in. Make it count!</div>}
+        </div>
+      )}
+      {state.me.busted ? (
+        <>
+          <div className="panel">
+            <div className="big">You&rsquo;re out</div>
+            <div className="muted">You&rsquo;re out of chips and all {state.me.maxBuyins} buy-ins are used. You can keep watching the table.</div>
+          </div>
+        </>
+      ) : state.bet ? (
         <>
           <div className="panel">
             <div className="big gold">Bet placed ✓</div>

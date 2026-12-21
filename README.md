@@ -11,7 +11,7 @@ Three Card Poker is normally something you can only play at a casino. This proje
 - **No app to install.** Players scan the QR code on the table screen and play in the phone browser.
 - **Private hands.** Cards are dealt to phones. The server never sends a player's cards to anyone else, and never sends the dealer's cards before showdown.
 - **Shared table screen.** Everyone can see who is seated, who is still betting, who is playing and who folded, without seeing anyone's cards. When the dealer's turn comes, everyone sees the dealer's hand.
-- Up to **8 players** per table. Everyone starts with **$100** in play chips (no real money).
+- Up to **8 players** per table. Everyone starts with **$100** in play chips (no real money) and gets **2 buy-ins in total**: the starting $100 is buy-in 1, and if you go broke you get one top-up to $100 (buy-in 2). After that you're out, though you can keep watching. Your phone shows your buy-ins at the top.
 
 ## Quick start
 
@@ -40,11 +40,11 @@ Run the tests with `npm test`. For front-end development run `node server.js` in
 
 | Phase | What happens | Time limit |
 |---|---|---|
-| **Betting** | Each player chooses an Ante (and optional Pair Plus). The hand deals when everyone has bet, or the timer ends. Players who didn't bet sit the hand out. | 25 s |
+| **Betting** | Each player chooses an Ante (and optional Pair Plus). The hand deals when everyone has bet, or the timer ends. Players who didn't bet sit the hand out. | 30 s |
 | **Deciding** | Everyone gets 3 face-down cards on their phone and chooses **Play** (a Play bet of **1x, 2x or 3x** their Ante) or **Fold**. | 30 s (no choice = fold) |
 | **Showdown** | The dealer's cards flip for everyone. Hands that played are revealed on the table; folded hands stay hidden. Payouts are settled. | 12 s, then the next hand starts |
 
-New players can join at any time and are dealt in on the next hand. If you disconnect, you keep your chips and your seat is freed. If you drop below $2 you're topped up to $100.
+New players can join at any time and are dealt in on the next hand. If you disconnect, you keep your chips and your seat is freed. If you drop below $2 you're topped up to $100 while you still have a buy-in left. Chips and buy-ins are remembered by browser **and by IP address**, so leaving and rejoining (or clearing the browser's storage) doesn't give you a fresh stack. A web server can only see an IP address, not a device's MAC address, so IP is what is tracked; players who share one IP (for example behind a single NAT or proxy) are tracked separately by browser instead.
 
 ### On the phone
 
@@ -73,7 +73,7 @@ Each seat shows that player's **Ante**, **Pair Plus** and **Play** bets as chips
 
 ### 2. The deal and your decision
 
-You and the dealer each get 3 cards from a standard 52-card deck, freshly shuffled every hand. After looking at your cards you either:
+You and the dealer each get 3 cards from a **shoe of three standard 52-card decks (156 cards)**, The shoe carries over from hand to hand and is reshuffled once **135 or fewer cards** are left (`RESHUFFLE_AT` in `game.js`). It is shown next to the dealer on the table screen with a live count of cards left; the decks riffle when it is reshuffled. With three decks in play, the same card can appear more than once in a hand (for example two Aces of spades). After looking at your cards you either:
 
 - **Play**: place a Play bet of **1x, 2x or 3x your Ante** (as many chips as you can afford), or
 - **Fold**: give up your cards and forfeit your Ante. Your Pair Plus bet is still paid or lost on its own.

@@ -10,9 +10,11 @@ export const CAT_NAME = {
 export const PAIR_PLUS_PAYS = { [CAT.PAIR]: 1, [CAT.FLUSH]: 3, [CAT.STRAIGHT]: 6, [CAT.TRIPS]: 30, [CAT.STRAIGHT_FLUSH]: 40 };
 export const ANTE_BONUS_PAYS = { [CAT.STRAIGHT]: 1, [CAT.TRIPS]: 4, [CAT.STRAIGHT_FLUSH]: 5 };
 
-export function newDeck() {
+export const DECKS = 3; // the dealer deals from a shoe of this many 52-card decks, reshuffled every hand
+
+export function newDeck(decks = DECKS) {
   const deck = [];
-  for (const s of SUITS) for (let r = 2; r <= 14; r++) deck.push({ r, s });
+  for (let d = 0; d < decks; d++) for (const s of SUITS) for (let r = 2; r <= 14; r++) deck.push({ r, s });
   for (let i = deck.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
     [deck[i], deck[j]] = [deck[j], deck[i]];

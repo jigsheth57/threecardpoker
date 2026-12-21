@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, compare, dealerQualifies, settle, CAT } from './hands.js';
+import { Game, RESHUFFLE_AT, MAX_BUYINS, START_CHIPS } from './game.js';
+import { evaluate, compare, dealerQualifies, settle, newDeck, DECKS, CAT } from './hands.js';
 
 const h = (s) => evaluate(s.split(' ').map((x) => ({ r: { T: 10, J: 11, Q: 12, K: 13, A: 14 }[x[0]] || +x[0], s: x[1] })));
 
@@ -57,4 +58,77 @@ test('play bet of 2x / 3x the ante', () => {
   assert.equal(settle({ ante: 10, pairPlus: 0, play: 30 }, lose, nq).net, 10);
   // tie pushes everything
   assert.equal(settle({ ante: 10, pairPlus: 0, play: 20 }, win, h('AS KC 2D')).net, 0);
+});
+test('dealer uses a shoe of three 52-card decks', () => {
+  const deck = newDeck();
+  assert.equal(DECKS, 3);
+  assert.equal(deck.length, 156);
+  const counts = new Map();
+  for (const c of deck) counts.set(c.r + c.s, (counts.get(c.r + c.s) || 0) + 1);
+  assert.equal(counts.size, 52);
+  assert.ok([...counts.values()].every((n) => n === 3));
+});
+test('duplicate cards from a multi-deck shoe still rank sensibly', () => {
+  assert.equal(h('AS AS AS').cat, CAT.TRIPS);
+  assert.equal(h('AS AS KS').cat, CAT.FLUSH); // pair that is also suited: flush outranks pair
+  assert.equal(h('AS AH 2C').cat, CAT.PAIR);
+});
+test('shoe persists across hands and reshuffles once 135 or fewer cards remain', async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const g = new Game(() => {}, { bet: 60000, decide: 60000, result: 5 });
+  g.join('a', 'A'); g.join('b', 'B');
+  const first = g.tableView().shoe;
+  assert.equal(first.left, 156);
+  assert.equal(RESHUFFLE_AT, 135);
+  const seen = [];
+  for (let hand = 0; hand < 4; hand++) {
+    g.placeBet('a', 1, 0); g.placeBet('b', 1, 0); // everyone bet -> deals at once
+    g.decide('a', false); g.decide('b', false);   // everyone folds -> showdown
+    await sleep(40);                              // result timer -> next betting phase
+    seen.push(g.tableView().shoe);
+  }
+  clearTimeout(g.timer);
+  // 2 players + dealer = 9 cards/hand: 147, 138 (kept), then 129 <= 135 -> reshuffled to 156
+  assert.deepEqual(seen.map((s) => s.left), [147, 138, 156, 147]);
+  assert.deepEqual(seen.map((s) => s.shuffles), [1, 1, 2, 2]);
+});
+
+test('players get two buy-ins in total, then they are out', () => {
+  const g = new Game(() => {}, { bet: 60000, decide: 60000, result: 60000 });
+  g.join('t1', 'A', '10.0.0.5');
+  const p = g.players.get('t1');
+  assert.equal(MAX_BUYINS, 2);
+  assert.equal(p.buyins, 1);
+  p.chips = 0; g.startBetting();                 // broke -> second (last) buy-in
+  assert.equal(p.chips, START_CHIPS); assert.equal(p.buyins, 2); assert.equal(p.rebought, true);
+  p.chips = 1; g.startBetting();                 // broke again -> no buy-ins left
+  assert.equal(p.busted, true); assert.equal(p.chips, 1);
+  assert.match(g.placeBet('t1', 1, 0), /out of chips/);
+  assert.equal(g.tableView().seats[0].status, 'busted');
+  assert.equal(g.playerView('t1').me.busted, true);
+  clearTimeout(g.timer);
+});
+test('buy-ins follow the IP address, so clearing browser storage does not reset them', () => {
+  const g = new Game(() => {}, { bet: 60000, decide: 60000, result: 60000 });
+  g.join('old-token', 'A', '10.0.0.7');
+  const p = g.players.get('old-token');
+  p.chips = 0; g.startBetting();                 // uses the 2nd buy-in
+  p.chips = 40;
+  g.leave('old-token');                          // leaves with $40 and 2 buy-ins used
+  g.join('fresh-token', 'B', '10.0.0.7');        // new token, same IP
+  const q = g.players.get('fresh-token');
+  assert.equal(q.chips, 40); assert.equal(q.buyins, 2);
+  g.join('other', 'C', '10.0.0.8');              // different IP: a brand new player
+  assert.equal(g.players.get('other').buyins, 1);
+  clearTimeout(g.timer);
+});
+test('two seated players sharing one IP are tracked separately (by token)', () => {
+  const g = new Game(() => {}, { bet: 60000, decide: 60000, result: 60000 });
+  g.join('a', 'A', '10.0.0.9'); g.join('b', 'B', '10.0.0.9');
+  assert.equal(g.players.get('a').ipTracked, true);
+  assert.equal(g.players.get('b').ipTracked, false);
+  g.players.get('b').chips = 5; g.leave('b'); g.leave('a');
+  assert.equal(g.ledgerToken.get('b').chips, 5);              // B is remembered by token...
+  assert.notEqual(g.ledgerIp.get('10.0.0.9').chips, 5);       // ...and never overwrites the IP entry
+  clearTimeout(g.timer);
 });

@@ -43,6 +43,14 @@ app.get('/api/join-info', async (req, res) => {
   res.json({ url, qr: await QRCode.toDataURL(url, { margin: 1, width: 480, color: { dark: '#0b3d2e', light: '#ffffff' } }) });
 });
 
+// A web server only ever sees the client's IP address, never its MAC address (that stays on the local
+// network segment), so IP is what buy-ins are tracked by. X-Forwarded-For is honoured for reverse proxies.
+function clientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const raw = fwd || req.socket.remoteAddress || '';
+  return raw.replace(/^::ffff:/, '');
+}
+
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 const tables = new Set();
@@ -61,8 +69,9 @@ function broadcast() {
 }
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   let token = null;
+  const ip = clientIp(req);
   ws.on('message', (raw) => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
@@ -70,7 +79,7 @@ wss.on('connection', (ws) => {
     if (m.t === 'join') {
       const t = String(m.token || '').slice(0, 64);
       if (!t) return;
-      const r = game.join(t, m.name);
+      const r = game.join(t, m.name, ip);
       if (!r.ok) return send(ws, { view: 'error', error: r.error });
       token = t;
       const old = sockets.get(t);

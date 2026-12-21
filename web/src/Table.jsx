@@ -8,7 +8,7 @@ import { Hand } from './lib/Cards.jsx';
 import { useSocket, useCountdown, money, reducedMotion } from './lib/socket.js';
 
 const PHASE = { betting: 'Place your bets', deciding: 'Players are deciding: Play or Fold?', showdown: 'Showdown' };
-const STATUS = { betting: 'Betting', ready: 'Bet placed', thinking: 'Deciding…', playing: 'PLAYING', folded: 'FOLDED', 'sitting-out': 'Sitting out' };
+const STATUS = { betting: 'Betting', ready: 'Bet placed', thinking: 'Deciding…', playing: 'PLAYING', folded: 'FOLDED', 'sitting-out': 'Sitting out', busted: 'Out' };
 const OUTCOME = { win: 'WIN', lose: 'LOSE', tie: 'PUSH', nq: 'DEALER N/Q', fold: 'FOLDED' };
 
 const Chips = ({ value, className }) => (
@@ -109,6 +109,74 @@ function Standings({ rows, start }) {
   );
 }
 
+/**
+ * The shoe's reshuffle show (GSAP): the outer decks lift and riffle into one stack, the stack
+ * bursts into a wide card arc, then everything sweeps back into the three decks while a light
+ * sweeps across the felt.
+ */
+function playShuffle(root) {
+  const decks = [...root.querySelectorAll('.deck')];
+  const layer = root.querySelector('.fx');
+  const label = root.querySelector('.shuffle-label');
+  const sweep = root.closest('.felt')?.querySelector('.felt-sweep');
+  gsap.set(decks, { clearProps: 'all' });
+  layer.replaceChildren();
+
+  const L = layer.getBoundingClientRect();
+  const C = decks.map((d) => { const r = d.getBoundingClientRect(); return { x: r.left - L.left + r.width / 2, y: r.top - L.top + r.height / 2 }; });
+  const mid = C[Math.floor(C.length / 2)];
+  const N = 30, side = (i) => C[i % 2 ? C.length - 1 : 0];
+  const cards = Array.from({ length: N }, () => { const el = document.createElement('div'); el.className = 'fxcard'; layer.append(el); return el; });
+  gsap.set(cards, { xPercent: -50, yPercent: -50, x: (i) => side(i).x, y: (i) => side(i).y, opacity: 0, rotation: 0 });
+  const rnd = gsap.utils.random;
+
+  const tl = gsap.timeline({ onComplete: () => { layer.replaceChildren(); gsap.set(decks, { clearProps: 'all' }); } });
+  tl.to(label, { opacity: 1, y: 0, duration: 0.3, ease: 'power2.out' }, 0)
+    .fromTo(sweep, { left: '-40%', opacity: 1 }, { left: '110%', duration: 1.6, ease: 'power2.inOut' }, 0.1)
+    .to(sweep, { opacity: 0, duration: 0.2 }, 1.7)
+    .to(decks, { opacity: 0.3, duration: 0.2 }, 0)
+    // 1. cards peel off the outer decks and lift
+    .to(cards, { opacity: 1, duration: 0.08, stagger: 0.008 }, 0.1)
+    .to(cards, { y: (i) => side(i).y + 6 - (i % 4) * 3, x: (i) => side(i).x + (i % 2 ? -34 : 34), rotation: (i) => (i % 2 ? 1 : -1) * 22, duration: 0.4, ease: 'power2.out' }, 0.2)
+    // 2. riffle: the two halves interleave into the middle stack
+    .to(cards, { x: mid.x, y: (i) => mid.y - i * 0.5, rotation: () => rnd(-3, 3), duration: 0.3, ease: 'power2.in', stagger: 0.02 }, 0.65)
+    // 3. burst into a wide arc across the felt
+    .to(cards, { x: (i) => mid.x + (i - N / 2) * 12, y: (i) => mid.y + 22 + Math.sin((i / (N - 1)) * Math.PI) * 46, rotation: (i) => (i - N / 2) * 4.5, duration: 0.45, ease: 'power3.out', stagger: 0.008 }, '>0')
+    // 4. sweep back into the three decks
+    .to(cards, { x: (i) => C[i % C.length].x, y: (i) => C[i % C.length].y, rotation: 0, duration: 0.4, ease: 'power3.in', stagger: 0.008 }, '>0.3')
+    .to(decks, { opacity: 1, duration: 0.2 }, '<0.25')
+    .to(cards, { opacity: 0, duration: 0.15 }, '>-0.05')
+    .fromTo(decks, { scale: 1 }, { scale: 1.16, yoyo: true, repeat: 1, duration: 0.12, stagger: 0.05, ease: 'back.out(3)' }, '<')
+    .to(label, { opacity: 0, y: -6, duration: 0.4 }, '>0.2');
+  return tl;
+}
+
+/** The dealer's shoe: three 52-card decks. Persists across hands; does the show when reshuffled. */
+function Shoe({ shoe }) {
+  const ref = useRef(null), prev = useRef(null), tl = useRef(null);
+  useLayoutEffect(() => {
+    const changed = prev.current !== null && prev.current !== shoe.shuffles;
+    prev.current = shoe.shuffles;
+    if (!changed || reducedMotion()) return;
+    tl.current?.kill();
+    tl.current = playShuffle(ref.current);
+  }, [shoe.shuffles]);
+  useLayoutEffect(() => () => tl.current?.kill(), []);
+  return (
+    <div className="shoe" ref={ref}>
+      <div className="decks">
+        {Array.from({ length: shoe.decks }, (_, i) => (
+          <div className="deck" key={i}><b>52</b></div>
+        ))}
+      </div>
+      <div className="shoe-cap">{shoe.decks} DECKS · {shoe.total} CARDS</div>
+      <div className="shoe-left"><CountUp to={shoe.left} from={shoe.left} duration={0.7} trigger="load" /> left · reshuffle at {shoe.reshuffleAt}</div>
+      <div className="shuffle-label"><ShinyText text="SHUFFLING…" color="#e6c35c" shineColor="#ffffff" speed={1.2} /></div>
+      <div className="fx" aria-hidden="true" />
+    </div>
+  );
+}
+
 function PhaseBanner({ text }) {
   const ref = useRef(null);
   useLayoutEffect(() => { gsap.fromTo(ref.current, { y: -14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power3.out' }); }, [text]);
@@ -151,6 +219,7 @@ export default function Table() {
         </div>
         <div className="main">
           <div className="tablewrap"><div className="rail"><div className="felt">
+            <div className="felt-sweep" aria-hidden="true" />
             <div className="arc a1">Dealer must have Queen-high to qualify</div>
             <div className="arc a2">Pair Plus: Pair 1:1 · Flush 3:1 · Straight 6:1 · Trips 30:1 · Str. Flush 40:1</div>
             <div className="dealer">
@@ -158,6 +227,7 @@ export default function Table() {
               {d ? <Hand key={state.round} cards={d.cards} /> : <div className="cards" />}
               <div className="hand">{d && d.hand ? d.hand : ''}</div>
             </div>
+            {state && <Shoe shoe={state.shoe} />}
             {state && state.seats.map((s, i) => <Seat key={i} s={s} i={i} />)}
           </div></div></div>
           <div className="sidecol">
