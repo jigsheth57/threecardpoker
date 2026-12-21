@@ -73,7 +73,7 @@ Each seat shows that player's **Ante**, **Pair Plus** and **Play** bets as chips
 
 ### 2. The deal and your decision
 
-You and the dealer each get 3 cards from a **shoe of three standard 52-card decks (156 cards)**, The shoe carries over from hand to hand and is reshuffled once **135 or fewer cards** are left (`RESHUFFLE_AT` in `game.js`). It is shown next to the dealer on the table screen with a live count of cards left; the decks riffle when it is reshuffled. With three decks in play, the same card can appear more than once in a hand (for example two Aces of spades). After looking at your cards you either:
+You and the dealer each get 3 cards from a **shoe of three standard 52-card decks (156 cards)**. The shoe carries over from hand to hand and is reshuffled once **135 or fewer cards** are left (`RESHUFFLE_AT` in `game.js`). On the table screen it appears next to the dealer as one stacked pile of three decks; when it is reshuffled the pile is cut in two, riffled back together, fanned out across the felt and gathered up again. With three decks in play, the same card can appear more than once in a hand (for example two Aces of spades). After looking at your cards you either:
 
 - **Play**: place a Play bet of **1x, 2x or 3x your Ante** (as many chips as you can afford), or
 - **Fold**: give up your cards and forfeit your Ante. Your Pair Plus bet is still paid or lost on its own.

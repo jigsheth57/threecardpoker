@@ -124,10 +124,10 @@ function playShuffle(root) {
 
   const L = layer.getBoundingClientRect();
   const C = decks.map((d) => { const r = d.getBoundingClientRect(); return { x: r.left - L.left + r.width / 2, y: r.top - L.top + r.height / 2 }; });
-  const mid = C[Math.floor(C.length / 2)];
-  const N = 30, side = (i) => C[i % 2 ? C.length - 1 : 0];
+  const mid = { x: C.reduce((s, c) => s + c.x, 0) / C.length, y: C.reduce((s, c) => s + c.y, 0) / C.length }; // centre of the stack
+  const N = 30, side = (i) => ({ x: mid.x + (i % 2 ? 44 : -44), y: mid.y }); // the pile is cut in two
   const cards = Array.from({ length: N }, () => { const el = document.createElement('div'); el.className = 'fxcard'; layer.append(el); return el; });
-  gsap.set(cards, { xPercent: -50, yPercent: -50, x: (i) => side(i).x, y: (i) => side(i).y, opacity: 0, rotation: 0 });
+  gsap.set(cards, { xPercent: -50, yPercent: -50, x: mid.x, y: mid.y, opacity: 0, rotation: 0 });
   const rnd = gsap.utils.random;
 
   const tl = gsap.timeline({ onComplete: () => { layer.replaceChildren(); gsap.set(decks, { clearProps: 'all' }); } });
@@ -135,9 +135,9 @@ function playShuffle(root) {
     .fromTo(sweep, { left: '-40%', opacity: 1 }, { left: '110%', duration: 1.6, ease: 'power2.inOut' }, 0.1)
     .to(sweep, { opacity: 0, duration: 0.2 }, 1.7)
     .to(decks, { opacity: 0.3, duration: 0.2 }, 0)
-    // 1. cards peel off the outer decks and lift
+    // 1. the pile is cut: cards peel off to the left and right
     .to(cards, { opacity: 1, duration: 0.08, stagger: 0.008 }, 0.1)
-    .to(cards, { y: (i) => side(i).y + 6 - (i % 4) * 3, x: (i) => side(i).x + (i % 2 ? -34 : 34), rotation: (i) => (i % 2 ? 1 : -1) * 22, duration: 0.4, ease: 'power2.out' }, 0.2)
+    .to(cards, { y: (i) => side(i).y - (i % 4) * 3, x: (i) => side(i).x, rotation: (i) => (i % 2 ? 1 : -1) * 22, duration: 0.4, ease: 'power2.out' }, 0.2)
     // 2. riffle: the two halves interleave into the middle stack
     .to(cards, { x: mid.x, y: (i) => mid.y - i * 0.5, rotation: () => rnd(-3, 3), duration: 0.3, ease: 'power2.in', stagger: 0.02 }, 0.65)
     // 3. burst into a wide arc across the felt
@@ -166,11 +166,10 @@ function Shoe({ shoe }) {
     <div className="shoe" ref={ref}>
       <div className="decks">
         {Array.from({ length: shoe.decks }, (_, i) => (
-          <div className="deck" key={i}><b>52</b></div>
+          <div className="deck" key={i} style={{ bottom: i * 12 }}>{i === shoe.decks - 1 && <b>{shoe.decks}×52</b>}</div>
         ))}
       </div>
       <div className="shoe-cap">{shoe.decks} DECKS · {shoe.total} CARDS</div>
-      <div className="shoe-left"><CountUp to={shoe.left} from={shoe.left} duration={0.7} trigger="load" /> left · reshuffle at {shoe.reshuffleAt}</div>
       <div className="shuffle-label"><ShinyText text="SHUFFLING…" color="#e6c35c" shineColor="#ffffff" speed={1.2} /></div>
       <div className="fx" aria-hidden="true" />
     </div>
