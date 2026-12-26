@@ -10,7 +10,7 @@ npm start                 # `prestart` runs `vite build`, then `node server.js` 
 npm test                  # node --test (hands.test.js)
 node --test --test-name-pattern="settlement"   # run a single test by name
 npm run build             # vite build -> dist/
-npm run dev               # Vite dev server on :5173; proxies /api and /ws to :3000, so also run `node server.js`
+npm run dev               # Vite dev server on :5173; proxies /api and /events to :3000, so also run `node server.js`
 ```
 
 There is no linter. Requires Node 20.19+ (Vite 8).
@@ -19,14 +19,14 @@ Useful env vars: `PORT`, `PUBLIC_URL` (forces the QR code URL), `RESULT_MS` (how
 
 ## Architecture
 
-A casino-style Three Card Poker game: one **table screen** (`/table.html`, big display) plus up to 8 **phones** (`/play.html`, joined via QR code), all talking to one in-memory game over a single WebSocket endpoint (`/ws`).
+A casino-style Three Card Poker game: one **table screen** (`/table.html`, big display) plus up to 8 **phones** (`/play.html`, joined via QR code), all talking to one in-memory game. Live state is pushed over **Server-Sent Events** (`GET /events/table`, `GET /events/player?token=`); player actions are plain HTTP `POST /api/player` (`{t:'join'|'bet'|'unbet'|'decide'|'leave', token, ...}`).
 
 **Server (plain ESM at the repo root):**
 - `hands.js` is pure logic: deck, `evaluate`/`compare`, `dealerQualifies`, paytables, and `settle()`. It has no state and no I/O. This is the only unit-tested module.
-- `game.js` is the table state machine (`Game`): phases `betting -> deciding -> showdown -> betting`, driven by `setTimeout` timers plus "everyone has acted" shortcuts. It knows nothing about sockets; `server.js` passes an `onChange` callback and re-broadcasts on every change.
-- `server.js` wires Express (serves `dist/`, `/api/join-info` for the QR code) and `ws`. One `Game` instance per process; all state is in memory.
+- `game.js` is the table state machine (`Game`): phases `betting -> deciding -> showdown -> betting`, driven by `setTimeout` timers plus "everyone has acted" shortcuts. It knows nothing about the transport; `server.js` passes an `onChange` callback and re-broadcasts on every change.
+- `server.js` wires Express (serves `dist/`, `/api/join-info` for the QR code) and the SSE streams (`tableStreams`, `playerStreams`; 15 s `ping` heartbeat; a dropped phone stream waits `DROP_GRACE_MS`, default 8 s, before `Game.disconnect`). One `Game` instance per process; all state is in memory.
 
-**Front end (`web/`, React + Vite, multi-page):** `Table.jsx` and `Play.jsx` are the two views, each mounted from its own `*-main.jsx`. `vite.config.js` builds to `dist/`, which is what the server serves, so **changes under `web/` are invisible until rebuilt** (`npm start` rebuilds; a running server just serves the last build).
+**Front end (`web/`, React + Vite, multi-page):** `lib/live.js` has `useEventStream` (EventSource + reconnect watchdog) and `postAction`; a phone re-POSTs `join` every time its stream (re)opens. `Table.jsx` and `Play.jsx` are the two views, each mounted from its own `*-main.jsx`. `vite.config.js` builds to `dist/`, which is what the server serves, so **changes under `web/` are invisible until rebuilt** (`npm start` rebuilds; a running server just serves the last build).
 
 ## Invariants worth knowing
 

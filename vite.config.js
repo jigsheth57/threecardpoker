@@ -13,5 +13,5 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
   },
   // `npm run dev` runs Vite on :5173 and proxies the game server (run `node server.js` alongside).
-  server: { host: true, proxy: { '/api': 'http://localhost:3000', '/ws': { target: 'ws://localhost:3000', ws: true } } },
+  server: { host: true, proxy: { '/api': 'http://localhost:3000', '/events': 'http://localhost:3000' } },
 });

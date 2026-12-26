@@ -128,11 +128,11 @@ The same hand folded would be: Ante −$10, Pair Plus +$5 → **−$5**.
 hands.js         Deck, hand evaluation, comparison, payout math (pure, unit-tested)
 hands.test.js    Tests for rankings, tie-breaks, qualification and payouts
 game.js          Table state machine: seats, phases, timers, per-viewer state
-server.js        Express + WebSocket server, QR code endpoint
+server.js        Express server: SSE streams, player-action endpoint, QR code endpoint
 web/             React front end (Vite multi-page build -> dist/)
   table.html, play.html          Entry pages for the table screen and the phones
   src/Table.jsx, src/Play.jsx    The two views
-  src/lib/                       WebSocket hook, countdown, playing-card component
+  src/lib/                       SSE hook, countdown, playing-card component
   src/components/reactbits/      React Bits components (Aurora, Particles, CountUp, ShinyText)
   src/styles.css                 Casino styling
 docs/            Screenshots used in this README
@@ -142,7 +142,7 @@ docs/            Screenshots used in this README
 
 ## Tech
 
-- **Server:** Node.js, Express, `ws` (WebSockets), `qrcode`.
+- **Server:** Node.js, Express, `qrcode`. Live updates use **Server-Sent Events** (auto-reconnecting, with a heartbeat and a short seat-keeping grace period for dropped phones); player actions are plain HTTP POSTs.
 - **Front end:** React + Vite.
 - **Animation:** [GSAP](https://gsap.com) for card deals and flips, chip drops, the FOLD stamp, winner pulses and the animated standings order. [Lenis](https://lenis.darkroom.engineering) provides smooth scrolling on the phone view, driven from GSAP's ticker.
 - **Visual effects:** [React Bits](https://reactbits.dev) components: **Aurora** (table backdrop), **Particles** (phone backdrop), **CountUp** (chip counts and winnings) and **ShinyText** (titles). Motion respects the system *reduce motion* setting.

@@ -214,3 +214,7 @@ input[type=text] { background: rgba(255,255,255,.95); border-radius:14px; box-sh
 .shoe .decks { display:block; position:relative; width:46px; height:88px; margin:0 auto; padding:0; }
 .shoe .deck { position:absolute; left:0; box-shadow: 1px 1px 0 #d9d9d9, 2px 2px 0 #fff, 3px 3px 0 #d9d9d9, 4px 4px 0 #fff, 5px 5px 0 #d9d9d9, 6px 6px 0 #fff, 6px 9px 10px rgba(0,0,0,.45); }
 .shoe .deck b { font-size:13px; padding:1px 6px; white-space:nowrap; }
+
+/* Shown only while the live (SSE) stream is down; the browser retries automatically. */
+.conn-banner { position:fixed; top:0; left:50%; transform:translateX(-50%); z-index:40; padding:6px 18px; border-radius:0 0 12px 12px;
+  background:#b3261e; color:#fff; font-weight:700; letter-spacing:.06em; font-size:.85rem; box-shadow:0 6px 20px rgba(0,0,0,.45); }

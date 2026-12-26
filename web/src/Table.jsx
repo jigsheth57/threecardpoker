@@ -5,7 +5,7 @@ import Particles from './components/reactbits/Particles.jsx';
 import ShinyText from './components/reactbits/ShinyText.jsx';
 import CountUp from './components/reactbits/CountUp/CountUp.jsx';
 import { Hand } from './lib/Cards.jsx';
-import { useSocket, useCountdown, money, reducedMotion } from './lib/socket.js';
+import { useEventStream, useCountdown, money, reducedMotion } from './lib/live.js';
 
 const PHASE = { betting: 'Place your bets', deciding: 'Players are deciding: Play or Fold?', showdown: 'Showdown' };
 const STATUS = { betting: 'Betting', ready: 'Bet placed', thinking: 'Deciding…', playing: 'PLAYING', folded: 'FOLDED', 'sitting-out': 'Sitting out', busted: 'Out' };
@@ -186,7 +186,7 @@ export default function Table() {
   const [state, setState] = useState(null);
   const [join, setJoin] = useState(null);
   const root = useRef(null);
-  useSocket({ onOpen: (send) => send({ t: 'table' }), onMessage: (m) => m.view === 'table' && setState(m) });
+  const connected = useEventStream('/events/table', { onMessage: (m) => m.view === 'table' && setState(m) });
   const left = useCountdown(state?.deadline);
   const paused = reducedMotion();
 
@@ -207,6 +207,7 @@ export default function Table() {
         <Aurora colorStops={['#0b6b49', '#e6c35c', '#13324f']} amplitude={1.1} blend={0.6} speed={0.6} height={0.55} glow={0.7} layers={2} mouseInteraction={false} paused={paused} />
         <Particles className="bg-particles" particleCount={90} particleColors={['#e6c35c', '#ffffff']} speed={0.05} particleBaseSize={70} moveParticlesOnHover={false} clickBurst={false} glow={0.6} twinkle={0.5} paused={paused} />
       </div>
+      {!connected && <div className="conn-banner">Reconnecting…</div>}
       <div className="app" ref={root}>
         <div className="topbar">
           <h1><ShinyText text="♠ THREE CARD POKER ♥" color="#c9a640" shineColor="#fff6d6" speed={3.5} /></h1>

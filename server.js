@@ -4,7 +4,6 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { Game } from './game.js';
 
@@ -52,56 +51,98 @@ function clientIp(req) {
 }
 
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
-const tables = new Set();
-const sockets = new Map(); // token -> ws
+
+// Live updates use Server-Sent Events (one-way server -> client, auto-reconnecting in the browser).
+// Player actions travel the other way as plain HTTP POSTs to /api/player.
+const tableStreams = new Set();
+const playerStreams = new Map(); // token -> res
+const dropTimers = new Map(); // token -> pending disconnect after a dropped stream
+const DROP_GRACE_MS = Number(process.env.DROP_GRACE_MS ?? 8000);
 
 let game = null;
 game = new Game(() => broadcast());
+
+const sse = (res, o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+
 function broadcast() {
   if (!game) return;
   const tv = JSON.stringify(game.tableView());
-  for (const ws of tables) if (ws.readyState === 1) ws.send(tv);
-  for (const [token, ws] of sockets) {
+  for (const res of tableStreams) res.write(`data: ${tv}\n\n`);
+  for (const [token, res] of playerStreams) {
     const v = game.playerView(token);
-    if (v && ws.readyState === 1) ws.send(JSON.stringify(v));
+    if (v) sse(res, v);
   }
 }
-const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
-wss.on('connection', (ws, req) => {
-  let token = null;
-  const ip = clientIp(req);
-  ws.on('message', (raw) => {
-    let m;
-    try { m = JSON.parse(raw); } catch { return; }
-    if (m.t === 'table') { tables.add(ws); send(ws, game.tableView()); return; }
-    if (m.t === 'join') {
-      const t = String(m.token || '').slice(0, 64);
-      if (!t) return;
-      const r = game.join(t, m.name, ip);
-      if (!r.ok) return send(ws, { view: 'error', error: r.error });
-      token = t;
-      const old = sockets.get(t);
-      sockets.set(t, ws);
-      if (old && old !== ws) old.close();
-      broadcast();
-      return;
-    }
-    if (!token) return;
-    if (m.t === 'bet') { const e = game.placeBet(token, m.ante, m.pairPlus); if (e) send(ws, { view: 'toast', error: e }); }
-    else if (m.t === 'unbet') game.clearBet(token);
-    else if (m.t === 'decide') { const e = game.decide(token, !!m.play, m.mult); if (e) send(ws, { view: 'toast', error: e }); }
-    else if (m.t === 'leave') { game.leave(token); sockets.delete(token); send(ws, { view: 'left' }); }
+function openStream(req, res) {
+  req.socket.setTimeout(0);
+  req.socket.setNoDelay(true);
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no', // stop nginx-style proxies from buffering the stream
   });
-  ws.on('close', () => {
-    tables.delete(ws);
-    if (token && sockets.get(token) === ws) { sockets.delete(token); game.disconnect(token); }
+  res.write('retry: 2000\n\n');
+}
+
+app.get('/events/table', (req, res) => {
+  openStream(req, res);
+  tableStreams.add(res);
+  sse(res, game.tableView());
+  req.on('close', () => tableStreams.delete(res));
+});
+
+app.get('/events/player', (req, res) => {
+  const token = String(req.query.token || '').slice(0, 64);
+  if (!token) return res.status(400).end();
+  openStream(req, res);
+  clearTimeout(dropTimers.get(token));
+  dropTimers.delete(token);
+  const old = playerStreams.get(token);
+  playerStreams.set(token, res);
+  if (old && old !== res) old.end();
+  const v = game.playerView(token);
+  if (v) sse(res, v);
+  // A brief network blip shouldn't cost anyone their seat: wait DROP_GRACE_MS for the browser's
+  // automatic reconnect before telling the game the player left. (Mid-hand seats are held anyway.)
+  req.on('close', () => {
+    if (playerStreams.get(token) !== res) return;
+    playerStreams.delete(token);
+    dropTimers.set(token, setTimeout(() => { dropTimers.delete(token); game.disconnect(token); }, DROP_GRACE_MS));
   });
 });
 
-// Keep the countdown clocks fresh and connections alive.
-setInterval(() => wss.clients.forEach((c) => c.ping()), 25000);
+app.post('/api/player', express.json({ limit: '8kb' }), (req, res) => {
+  const m = req.body || {};
+  const token = String(m.token || '').slice(0, 64);
+  if (!token) return res.status(400).json({ error: 'Missing token' });
+  if (m.t === 'join') {
+    const r = game.join(token, m.name, clientIp(req));
+    if (!r.ok) return res.json({ error: r.error });
+    res.json({ ok: true, view: game.playerView(token) });
+    return broadcast();
+  }
+  if (m.t === 'bet') return res.json({ error: game.placeBet(token, m.ante, m.pairPlus) || undefined, ok: true });
+  if (m.t === 'unbet') { game.clearBet(token); return res.json({ ok: true }); }
+  if (m.t === 'decide') return res.json({ error: game.decide(token, !!m.play, m.mult) || undefined, ok: true });
+  if (m.t === 'leave') {
+    clearTimeout(dropTimers.get(token));
+    dropTimers.delete(token);
+    game.leave(token);
+    const s = playerStreams.get(token);
+    playerStreams.delete(token);
+    res.json({ ok: true, left: true });
+    return s && s.end();
+  }
+  res.status(400).json({ error: 'Unknown action' });
+});
+
+// Heartbeat keeps idle connections (and proxies) alive and lets clients notice a dead stream.
+setInterval(() => {
+  for (const res of tableStreams) res.write('event: ping\ndata: 1\n\n');
+  for (const res of playerStreams.values()) res.write('event: ping\ndata: 1\n\n');
+}, 15000);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Table screen : http://localhost:${PORT}/table.html`);

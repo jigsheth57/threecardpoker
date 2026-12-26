@@ -1,10 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import Particles from './components/reactbits/Particles.jsx';
 import ShinyText from './components/reactbits/ShinyText.jsx';
 import CountUp from './components/reactbits/CountUp/CountUp.jsx';
 import { Hand } from './lib/Cards.jsx';
-import { useSocket, useCountdown, money, reducedMotion } from './lib/socket.js';
+import { useEventStream, postAction, useCountdown, money, reducedMotion } from './lib/live.js';
 
 const getToken = () => {
   let t = localStorage.tcpToken;
@@ -95,20 +95,27 @@ export default function Play() {
   const [initialName] = useState(() => localStorage.tcpName || '');
   const toastTimer = useRef();
 
-  const send = useSocket({
-    onOpen: (send) => { const n = localStorage.tcpName; if (n) send({ t: 'join', token, name: n }); },
-    onMessage: (m) => {
-      if (m.view === 'player') { setState(m); setError(null); }
-      else if (m.view === 'error') { localStorage.removeItem('tcpName'); setState(null); setError(m.error); }
-      else if (m.view === 'toast') { setToast(m.error); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 2500); }
-      else if (m.view === 'left') { localStorage.removeItem('tcpName'); setState(null); }
-    },
+  const showToast = (msg) => { setToast(msg); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 2500); };
+  // Actions go out as HTTP POSTs; the resulting state arrives on the event stream.
+  const send = useCallback(async (o) => {
+    const r = await postAction({ ...o, token });
+    if (o.t === 'join') {
+      if (r.error) { localStorage.removeItem('tcpName'); setState(null); setError(r.error); }
+      else if (r.view) { setState(r.view); setError(null); }
+    } else if (r.left) { localStorage.removeItem('tcpName'); setState(null); }
+    else if (r.error) showToast(r.error);
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const connected = useEventStream(`/events/player?token=${encodeURIComponent(token)}`, {
+    // (Re)join whenever the stream (re)connects; the server restores the same seat and chips.
+    onOpen: () => { const n = localStorage.tcpName; if (n) send({ t: 'join', name: n }); },
+    onMessage: (m) => { if (m.view === 'player') { setState(m); setError(null); } },
   });
   const left = useCountdown(state?.deadline);
   // Only nag when the player still has something to do this phase.
   const urgent = !!state && left != null && left > 0 && left <= 5 &&
     ((state.phase === 'betting' && !state.bet) || (state.phase === 'deciding' && state.inRound && !state.decision));
-  const join = (name) => { localStorage.tcpName = name; send({ t: 'join', token, name }); };
+  const join = (name) => { localStorage.tcpName = name; send({ t: 'join', name }); };
 
   let screen;
   if (error) {
@@ -151,6 +158,7 @@ export default function Play() {
         </header>
         {urgent && <CountdownOverlay left={left} />}
         {screen}
+        {!connected && <div className="conn-banner">Reconnecting…</div>}
         {toast && <div className="toast">{toast}</div>}
       </div>
     </>
