@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import QRCode from 'qrcode';
 import { Game } from './game.js';
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 8080;
 const here = dirname(fileURLToPath(import.meta.url));
 
 function lanIp() {

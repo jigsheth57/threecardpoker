@@ -5,12 +5,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
+./start.sh [port]         # checks Node, installs if needed, then `npm start`
 npm install
-npm start                 # `prestart` runs `vite build`, then `node server.js` (port 3000, PORT to override)
+npm start                 # `prestart` runs `vite build`, then `node server.js` (port 8080, PORT to override)
 npm test                  # node --test (hands.test.js)
 node --test --test-name-pattern="settlement"   # run a single test by name
 npm run build             # vite build -> dist/
-npm run dev               # Vite dev server on :5173; proxies /api and /events to :3000, so also run `node server.js`
+npm run dev               # Vite dev server on :5173; proxies /api and /events to :8080, so also run `node server.js`
 ```
 
 There is no linter. Requires Node 20.19+ (Vite 8).

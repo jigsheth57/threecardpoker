@@ -22,7 +22,9 @@ npm install
 npm start        # builds the front end, then starts the game server
 ```
 
-1. Open `http://localhost:3000/table.html` on the big screen (TV or laptop).
+Or just run `./start.sh [port]`. It checks your Node version, installs dependencies if needed, then builds and starts the game (default port 8080).
+
+1. Open `http://localhost:8080/table.html` on the big screen (TV or laptop).
 2. Players on the **same Wi-Fi** scan the QR code shown on that screen and enter a name.
 3. Place bets, look at your cards, play or fold.
 
@@ -30,7 +32,7 @@ Options (environment variables):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `3000` | Port to listen on |
+| `PORT` | `8080` | Port to listen on |
 | `PUBLIC_URL` | derived from how you open the table page | Forces the URL in the QR code. By default it follows the address you opened `table.html` with: a public host name is used as-is (reverse-proxy `X-Forwarded-Host`/`X-Forwarded-Proto` are honoured), while `localhost` is replaced by the machine's LAN IP |
 | `RESULT_MS` | `12000` | How long results stay on screen before the next hand |
 
