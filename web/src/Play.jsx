@@ -4,6 +4,7 @@ import Particles from './components/reactbits/Particles.jsx';
 import ShinyText from './components/reactbits/ShinyText.jsx';
 import CountUp from './components/reactbits/CountUp/CountUp.jsx';
 import { Hand } from './lib/Cards.jsx';
+import Rules from './Rules.jsx';
 import { useEventStream, postAction, useCountdown, money, reducedMotion } from './lib/live.js';
 
 const getToken = () => {
@@ -49,7 +50,7 @@ function Buyins({ used, max }) {
   );
 }
 
-function JoinForm({ initial, onJoin }) {
+function JoinForm({ initial, onJoin, onRules }) {
   const [name, setName] = useState(initial);
   return (
     <form className="pbody" autoComplete="off" onSubmit={(e) => { e.preventDefault(); onJoin(name.trim() || 'Player'); }}>
@@ -57,6 +58,7 @@ function JoinForm({ initial, onJoin }) {
       <input id="nameInput" name="player-name" type="text" placeholder="Your name" maxLength={14} value={name}
         onChange={(e) => setName(e.target.value)} autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false} enterKeyHint="go" />
       <button className="btn" type="submit">Take a seat</button>
+      <button className="btn ghost" type="button" onClick={onRules}>New here? How to play</button>
     </form>
   );
 }
@@ -93,6 +95,7 @@ export default function Play() {
   const [ante, setAnte] = useState(5);
   const [pp, setPp] = useState(0);
   const [initialName] = useState(() => localStorage.tcpName || '');
+  const [rules, setRules] = useState(false);
   const toastTimer = useRef();
 
   const showToast = (msg) => { setToast(msg); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 2500); };
@@ -126,7 +129,7 @@ export default function Play() {
       </Stage>
     );
   } else if (!state) {
-    screen = <JoinForm initial={initialName} onJoin={join} />;
+    screen = <JoinForm initial={initialName} onJoin={join} onRules={() => setRules(true)} />;
   } else {
     const k = `${state.phase}-${state.round}-${state.bet ? 1 : 0}-${state.decision}-${state.inRound ? 1 : 0}`;
     screen = (
@@ -148,6 +151,7 @@ export default function Play() {
         <header className="phead">
           <div className="pbar">
             <span>{state ? `${state.me.name} · seat ${state.me.seat + 1}` : 'Three Card Poker'}</span>
+            <button type="button" className="rules-btn" onClick={() => setRules(true)} aria-label="How to play and rules">? Rules</button>
             {state && <span className="gold"><CountUp to={state.me.chips} from={state.me.chips} prefix="$" duration={0.9} trigger="load" /></span>}
             {state && left != null && (
               <span className={'timer-pill' + (left <= 5 ? ' crit' : left <= 10 ? ' warn' : '')}>{left}s</span>
@@ -156,7 +160,8 @@ export default function Play() {
           {state && <Buyins used={state.me.buyins} max={state.me.maxBuyins} />}
           {state && left != null && <TimerBar deadline={state.deadline} duration={state.duration} left={left} />}
         </header>
-        {urgent && <CountdownOverlay left={left} />}
+        {urgent && !rules && <CountdownOverlay left={left} />}
+        {rules && <Rules onClose={() => setRules(false)} />}
         {screen}
         {!connected && <div className="conn-banner">Reconnecting…</div>}
         {toast && <div className="toast">{toast}</div>}

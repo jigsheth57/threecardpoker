@@ -57,6 +57,15 @@ New players can join at any time and are dealt in on the next hand. If you disco
 </tr>
 </table>
 
+Every phone screen has a **? Rules** button (the join screen has "New here? How to play"). It opens a sheet with three tabs: **How to play**, **Payouts** and **Strategy** (a quick play-or-fold rule and Play bet sizing tips), so new players can learn the game right after scanning the QR code.
+
+<table>
+<tr>
+<td align="center"><img src="docs/phone-rules.png" width="220"><br><sub>How to play</sub></td>
+<td align="center"><img src="docs/phone-strategy.png" width="220"><br><sub>Strategy</sub></td>
+</tr>
+</table>
+
 ### On the table screen
 
 Each seat shows that player's **Ante**, **Pair Plus** and **Play** bets as chips (with the Play multiplier). A player who folds gets a red **FOLD** stamp that stays on their seat through the showdown. The **Standings** panel above the QR code ranks everyone by chips, with their gain or loss against the $100 start. Cards stay face-down until the showdown:
