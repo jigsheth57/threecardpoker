@@ -132,3 +132,29 @@ test('two seated players sharing one IP are tracked separately (by token)', () =
   assert.notEqual(g.ledgerIp.get('10.0.0.9').chips, 5);       // ...and never overwrites the IP entry
   clearTimeout(g.timer);
 });
+
+test('standings rank by profit (chips minus all buy-ins), not by chips', () => {
+  const g = new Game(() => {}, { bet: 60000, decide: 60000, result: 60000 });
+  g.join('a', 'Rebuyer', '10.0.0.1');
+  g.join('b', 'Steady', '10.0.0.2');
+  const a = g.players.get('a'), b = g.players.get('b');
+  a.chips = 0; g.startBetting();                 // Rebuyer buys back in: $100 chips, 2 buy-ins paid
+  a.chips = 150;                                 // most chips, but $200 paid in -> -$50
+  b.chips = 120;                                 // +$20
+  const [first, second] = g.tableView().standings;
+  assert.equal(first.name, 'Steady'); assert.equal(first.profit, 20);
+  assert.equal(second.name, 'Rebuyer'); assert.equal(second.profit, -50); assert.equal(second.buyins, 2);
+  clearTimeout(g.timer);
+});
+test('standings do not dip while a stake is on the felt', () => {
+  const g = new Game(() => {}, { bet: 60000, decide: 60000, result: 60000 });
+  g.join('a', 'A', '10.0.0.1');
+  g.join('b', 'B', '10.0.0.2');
+  assert.equal(g.placeBet('a', 10, 5), null); assert.equal(g.placeBet('b', 10, 0), null);
+  assert.equal(g.phase, 'deciding');            // everyone has bet, so the hand dealt itself
+  assert.equal(g.decide('a', true, 2), null);    // 10 ante + 5 pair plus + 20 play now deducted
+  assert.equal(g.players.get('a').chips, 65);
+  const rows = g.tableView().standings;
+  assert.ok(rows.every((r) => r.profit === 0), 'nobody is up or down until the hand is settled');
+  clearTimeout(g.timer);
+});

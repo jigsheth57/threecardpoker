@@ -241,3 +241,11 @@ input[type=text] { background: rgba(255,255,255,.95); border-radius:14px; box-sh
 .paytable { width:100%; border-collapse:collapse; margin:4px 0 8px; }
 .paytable td { padding:7px 10px; border-bottom:1px solid rgba(255,255,255,.1); } .paytable td:last-child { text-align:right; font-weight:800; color:#f3d77a; }
 @media (prefers-reduced-motion: reduce) { .rules-sheet { animation:none; } }
+
+/* Standings: rank by profit (chips minus buy-ins) */
+.standings li { grid-template-columns:20px 1fr auto 58px; }
+.standings .dl { font-size:14px; font-weight:800; color:rgba(255,255,255,.7); }
+.standings .amt { opacity:.85; font-weight:700; font-size:13px; }
+.standings .bi { margin-left:6px; padding:0 5px; border-radius:6px; font-style:normal; font-size:10px; font-weight:800; letter-spacing:.04em;
+  color:#2c1d05; background:linear-gradient(180deg,#f3d77a,#d8ae3c); vertical-align:middle; }
+.side-note { margin:8px 0 0; font-size:11px; letter-spacing:.04em; opacity:.6; text-align:center; }

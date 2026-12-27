@@ -70,7 +70,7 @@ Every phone screen has a **? Rules** button (the join screen has "New here? How 
 
 ### On the table screen
 
-Each seat shows that player's **Ante**, **Pair Plus** and **Play** bets as chips (with the Play multiplier). A player who folds gets a red **FOLD** stamp that stays on their seat through the showdown. The **Standings** panel above the QR code ranks everyone by chips, with their gain or loss against the $100 start. Cards stay face-down until the showdown:
+Each seat shows that player's **Ante**, **Pair Plus** and **Play** bets as chips (with the Play multiplier). A player who folds gets a red **FOLD** stamp that stays on their seat through the showdown. The **Standings** panel above the QR code ranks everyone by **profit**: their chips minus every buy-in they've paid in ($100 each), so topping up never counts as winning. The most profitable player is the winner. It also shows each player's chips and a gold **×2** tag once they've used their second buy-in. Cards stay face-down until the showdown:
 
 ![Table while players decide](docs/table-deciding.png)
 

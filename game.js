@@ -208,8 +208,12 @@ export class Game {
       }
       return out;
     });
-    const standings = this.seated.map((p) => ({ name: p.name, chips: p.chips, seat: p.seat }))
-      .sort((a, b) => b.chips - a.chips || a.seat - b.seat);
+    // Ranked by profit: chips (plus stakes still on the felt this hand) minus every buy-in paid in, so
+    // topping up never counts as winning. Ties go to the bigger stack, then the lower seat.
+    const standings = this.seated.map((p) => {
+      const onFelt = this.phase === 'deciding' && p.inRound ? p.bet.ante + p.bet.pairPlus + p.playBet : 0;
+      return { name: p.name, chips: p.chips, seat: p.seat, buyins: p.buyins, profit: p.chips + onFelt - p.buyins * START_CHIPS };
+    }).sort((a, b) => b.profit - a.profit || b.chips - a.chips || a.seat - b.seat);
     return {
       view: 'table', phase: this.phase, round: this.round, deadline: this.deadline, seats, standings, startChips: START_CHIPS,
       shoe: { decks: DECKS, total: DECKS * 52, left: this.shoe.length, reshuffleAt: RESHUFFLE_AT, shuffles: this.shuffles },
